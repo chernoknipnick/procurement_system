@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% load procurement_tags %}
+{% block title %}Заявка №{{ req.pk }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex align-items-center gap-3">
+        <a href="{% url 'requests:list' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i>
+        </a>
+        <h5 class="mb-0">
+            Заявка №{{ req.pk }}
+            <span class="ms-2">
+                {% if req.status == 'draft' %}<span class="badge bg-secondary">Черновик</span>
+                {% elif req.status == 'pending_finance' %}<span class="badge bg-warning text-dark">На согласовании (финансист)</span>
+                {% elif req.status == 'pending_head' %}<span class="badge bg-info text-dark">На согласовании (руководитель)</span>
+                {% elif req.status == 'approved' %}<span class="badge bg-success">Утверждена</span>
+                {% elif req.status == 'rejected' %}<span class="badge bg-danger">Отклонена</span>
+                {% endif %}
+            </span>
+        </h5>
+    </div>
+
+    <!-- Кнопки действий в зависимости от статуса и роли -->
+    <div class="d-flex gap-2">
+        {% if req.status == 'draft' and req.initiator == request.user %}
+        <a href="{% url 'requests:submit' req.pk %}" class="btn btn-primary btn-sm">
+            <i class="bi bi-send me-1"></i>Отправить на согласование
+        </a>
+        {% endif %}
+
+        {% if req.status == 'pending_finance' and can_approve_finance %}
+        <a href="{% url 'requests:approve_finance' req.pk %}" class="btn btn-success btn-sm">
+            <i class="bi bi-check-lg me-1"></i>Согласовать (бюджет)
+        </a>
+        <button type="button" class="btn btn-danger btn-sm" data-bs-toggle="modal" data-bs-target="#rejectModal">
+            <i class="bi bi-x-lg me-1"></i>Отклонить
+        </button>
+        {% endif %}
+
+        {% if req.status == 'pending_head' and can_approve_head %}
+        <a href="{% url 'requests:approve_head' req.pk %}" class="btn btn-success btn-sm">
+            <i class="bi bi-check-circle me-1"></i>Утвердить
+        </a>
+        <button type="button" class="btn btn-danger btn-sm" data-bs-toggle="modal" data-bs-target="#rejectModal">
+            <i class="bi bi-x-lg me-1"></i>Отклонить
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Маршрут согласования -->
+<div class="card shadow-sm mb-3">
+    <div class="card-body py-2">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge {% if req.status != 'draft' %}bg-success{% else %}bg-secondary{% endif %} rounded-pill px-3 py-2">
+                    1. Снабженец
+                </span>
+                <i class="bi bi-arrow-right text-muted"></i>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge {% if req.status in 'pending_head,approved' %}bg-success{% elif req.status == 'pending_finance' %}bg-warning text-dark{% else %}bg-secondary{% endif %} rounded-pill px-3 py-2">
+                    2. Финансист
+                </span>
+                <i class="bi bi-arrow-right text-muted"></i>
+            </div>
+            <div>
+                <span class="badge {% if req.status == 'approved' %}bg-success{% elif req.status == 'pending_head' %}bg-info{% else %}bg-secondary{% endif %} rounded-pill px-3 py-2">
+                    3. Руководитель ОМТС
+                </span>
+            </div>
+            {% if req.status == 'rejected' %}
+            <span class="badge bg-danger rounded-pill px-3 py-2 ms-2">
+                <i class="bi bi-x-circle me-1"></i>Отклонена
+            </span>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% if req.reject_reason %}
+<div class="alert alert-danger mb-3">
+    <strong>Причина отклонения:</strong> {{ req.reject_reason }}
+</div>
+{% endif %}
+
+<!-- Позиции заявки -->
+<div class="card shadow-sm mb-3">
+    <div class="card-header d-flex justify-content-between">
+        <strong>Позиции заявки</strong>
+        <strong>Итого: {{ req.total_amount|floatformat:2 }} руб.</strong>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Код</th>
+                    <th>Наименование</th>
+                    <th class="text-end">Кол-во</th>
+                    <th>Ед.</th>
+                    <th class="text-end">Цена</th>
+                    <th class="text-end">Сумма</th>
+                    <th>Поставщик</th>
+                    <th class="text-end">Срок пост.</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in items %}
+                <tr>
+                    <td><code>{{ item.nomenclature.code }}</code></td>
+                    <td>{{ item.nomenclature.name }}</td>
+                    <td class="text-end">{{ item.qty|smart_qty:item.nomenclature.unit }}</td>
+                    <td>{{ item.nomenclature.unit }}</td>
+                    <td class="text-end">{{ item.price }}</td>
+                    <td class="text-end fw-bold">{{ item.line_total|floatformat:2 }}</td>
+                    <td>
+                        {% if item.supplier %}
+                        <a href="{% url 'suppliers:detail' item.supplier.pk %}">
+                            {{ item.supplier.name|truncatechars:30 }}
+                        </a>
+                        {% else %}—{% endif %}
+                    </td>
+                    <td class="text-end">{{ item.lead_time_days }} дн.</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center text-muted py-3">Нет позиций</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Журнал статусов -->
+<div class="card shadow-sm">
+    <div class="card-header"><strong>История согласования</strong></div>
+    <div class="card-body p-0">
+        <ul class="list-group list-group-flush">
+            {% for entry in log %}
+            <li class="list-group-item py-2">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <strong>{{ entry.user|default:"Система" }}</strong>
+                        {% if entry.old_status %}
+                        <span class="text-muted mx-1">→</span>
+                        <span class="badge bg-secondary">{{ entry.new_status }}</span>
+                        {% else %}
+                        <span class="badge bg-secondary ms-1">{{ entry.new_status }}</span>
+                        {% endif %}
+                        {% if entry.comment %}
+                        <span class="text-muted ms-2">— {{ entry.comment }}</span>
+                        {% endif %}
+                    </div>
+                    <small class="text-muted">{{ entry.created_at|date:"d.m.Y H:i" }}</small>
+                </div>
+            </li>
+            {% empty %}
+            <li class="list-group-item text-muted py-3">Записей нет</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+
+<!-- Модальное окно отклонения -->
+{% if req.status in 'pending_finance,pending_head' %}
+<div class="modal fade" id="rejectModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="post" action="{% url 'requests:reject' req.pk %}">
+                {% csrf_token %}
+                <div class="modal-header">
+                    <h5 class="modal-title">Отклонить заявку №{{ req.pk }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label fw-semibold">Причина отклонения <span class="text-danger">*</span></label>
+                    <textarea name="reason" class="form-control" rows="3"
+                              placeholder="Укажите причину..." required></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="submit" class="btn btn-danger">Отклонить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

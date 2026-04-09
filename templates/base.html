@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Система управления закупками{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; }
+        .sidebar { min-height: 100vh; background: #212529; }
+        .sidebar .nav-link { color: #adb5bd; padding: .5rem 1rem; }
+        .sidebar .nav-link:hover, .sidebar .nav-link.active { color: #fff; background: #343a40; border-radius: .375rem; }
+        .sidebar .nav-link i { width: 20px; }
+        .sidebar-brand { color: #fff; font-weight: 700; font-size: 1.1rem; padding: 1rem; border-bottom: 1px solid #343a40; }
+        .main-content { min-height: 100vh; }
+        .status-badge { font-size: .8rem; }
+        .blocked-supplier { opacity: .7; }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+<div class="d-flex">
+    {% if user.is_authenticated %}
+    <nav class="sidebar d-flex flex-column p-2" style="width:230px; flex-shrink:0;">
+        <div class="sidebar-brand mb-3">
+            <i class="bi bi-boxes me-2"></i>Закупки МТР
+        </div>
+        <ul class="nav flex-column gap-1">
+            <li class="nav-item">
+                <a class="nav-link {% if request.resolver_match.namespace == 'nomenclature' %}active{% endif %}"
+                   href="{% url 'nomenclature:list' %}">
+                    <i class="bi bi-list-ul me-2"></i>Номенклатура
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if request.resolver_match.namespace == 'planning' %}active{% endif %}"
+                   href="{% url 'planning:list' %}">
+                    <i class="bi bi-calculator me-2"></i>Планирование
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if request.resolver_match.namespace == 'forecasting' %}active{% endif %}"
+                   href="{% url 'forecasting:index' %}">
+                    <i class="bi bi-graph-up me-2"></i>Прогнозирование
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if request.resolver_match.namespace == 'llm' %}active{% endif %}"
+                   href="{% url 'llm:generate' %}">
+                    <i class="bi bi-file-earmark-text me-2"></i>Генерация ТЗ
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if request.resolver_match.namespace == 'suppliers' %}active{% endif %}"
+                   href="{% url 'suppliers:list' %}">
+                    <i class="bi bi-building me-2"></i>Поставщики
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if request.resolver_match.namespace == 'requests' %}active{% endif %}"
+                   href="{% url 'requests:list' %}">
+                    <i class="bi bi-clipboard-check me-2"></i>Заявки
+                </a>
+            </li>
+            {% if user.is_staff %}
+            <li class="nav-item mt-2">
+                <a class="nav-link" href="/admin/">
+                    <i class="bi bi-gear me-2"></i>Администрирование
+                </a>
+            </li>
+            {% endif %}
+        </ul>
+        <div class="mt-auto p-2 border-top border-secondary">
+            <small class="text-muted d-block">{{ user.get_full_name|default:user.username }}</small>
+            <a href="{% url 'users:logout' %}" class="nav-link text-danger p-0 mt-1">
+                <i class="bi bi-box-arrow-left me-1"></i>Выйти
+            </a>
+        </div>
+    </nav>
+    {% endif %}
+
+    <div class="main-content flex-grow-1 p-4">
+        {% if messages %}
+        <div class="mb-3">
+            {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

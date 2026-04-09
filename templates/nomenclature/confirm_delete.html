@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Удалить {{ object.name }}{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center mb-3">
+    <a href="{% url 'nomenclature:list' %}" class="btn btn-outline-secondary btn-sm me-3">
+        <i class="bi bi-arrow-left"></i>
+    </a>
+    <h5 class="mb-0">Удалить позицию</h5>
+</div>
+<div class="card shadow-sm border-danger" style="max-width:500px;">
+    <div class="card-body">
+        <p>Вы уверены, что хотите удалить позицию?</p>
+        <p class="fw-bold">{{ object.code }} — {{ object.name }}</p>
+        <div class="alert alert-warning py-2">
+            <i class="bi bi-exclamation-triangle me-1"></i>
+            Удаление невозможно если позиция используется в планах или заявках.
+        </div>
+        <form method="post" class="d-flex gap-2">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger">Удалить</button>
+            <a href="{% url 'nomenclature:list' %}" class="btn btn-outline-secondary">Отмена</a>
+        </form>
+    </div>
+</div>
+{% endblock %}

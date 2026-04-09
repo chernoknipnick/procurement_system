@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% load procurement_tags %}
+{% block title %}План закупок №{{ plan.pk }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex align-items-center gap-3">
+        <a href="{% url 'planning:list' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i>
+        </a>
+        <h5 class="mb-0">
+            План №{{ plan.pk }}
+            <span class="ms-2">
+                {% if plan.status == 'draft' %}<span class="badge bg-secondary">Черновик</span>
+                {% elif plan.status == 'calculated' %}<span class="badge bg-info text-dark">Рассчитан</span>
+                {% elif plan.status == 'approved' %}<span class="badge bg-success">Утверждён</span>
+                {% endif %}
+            </span>
+        </h5>
+    </div>
+    {% if plan.status == 'calculated' %}
+    <div class="d-flex gap-2">
+        <a href="{% url 'requests:from_plan' plan.pk %}" class="btn btn-success btn-sm">
+            <i class="bi bi-clipboard-plus me-1"></i>Сформировать заявку
+        </a>
+        <a href="{% url 'llm:generate' %}" class="btn btn-outline-info btn-sm">
+            <i class="bi bi-file-earmark-text me-1"></i>Генерация ТЗ
+        </a>
+    </div>
+    {% endif %}
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body py-2">
+        <span class="me-4"><strong>Период:</strong> {{ plan.period_start }} — {{ plan.period_end }}</span>
+        <span class="me-4"><strong>Создал:</strong> {{ plan.created_by|default:"—" }}</span>
+        <span><strong>Дата:</strong> {{ plan.created_at|date:"d.m.Y H:i" }}</span>
+    </div>
+</div>
+
+{% if plan.status == 'draft' and plan.celery_task_id %}
+<div id="taskStatus" class="alert alert-info">
+    <div class="d-flex align-items-center gap-2">
+        <div class="spinner-border spinner-border-sm"></div>
+        <span>MRP-расчёт выполняется... <span id="taskState"></span></span>
+    </div>
+</div>
+{% endif %}
+
+<div class="card shadow-sm">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong>Результаты MRP-расчёта</strong>
+        <span class="text-muted small">{{ items|length }} позиций</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover table-sm mb-0">
+            <thead class="table-dark">
+                <tr>
+                    <th>Код</th>
+                    <th>Наименование</th>
+                    <th class="text-end">
+                        D<sub>i</sub>
+                        <div class="fw-normal text-muted" style="font-size:.7rem;">Валовая потребность</div>
+                    </th>
+                    <th class="text-end">
+                        S<sub>i</sub>
+                        <div class="fw-normal text-muted" style="font-size:.7rem;">Складской запас</div>
+                    </th>
+                    <th class="text-end">
+                        N<sub>i</sub>
+                        <div class="fw-normal text-muted" style="font-size:.7rem;">Чистая потребность</div>
+                    </th>
+                    <th class="text-end">
+                        SS<sub>i</sub>
+                        <div class="fw-normal text-muted" style="font-size:.7rem;">Страховой запас</div>
+                    </th>
+                    <th class="text-end">
+                        ROP<sub>i</sub>
+                        <div class="fw-normal text-muted" style="font-size:.7rem;">Точка заказа</div>
+                    </th>
+                    <th class="text-end">
+                        К заказу
+                        <div class="fw-normal text-muted" style="font-size:.7rem;">Рекомендуемый объём</div>
+                    </th>
+                    <th>Дата заказа</th>
+                    <th>Поставщик</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in items %}
+                <tr {% if item.qty_to_order > 0 %}class="table-warning"{% endif %}>
+                    <td><code>{{ item.nomenclature.code }}</code></td>
+                    <td>{{ item.nomenclature.name }}</td>
+                    <td class="text-end">{{ item.D_i|smart_qty:item.nomenclature.unit }}</td>
+                    <td class="text-end">{{ item.S_i|smart_qty:item.nomenclature.unit }}</td>
+                    <td class="text-end fw-bold">
+                        {% if item.N_i > 0 %}
+                            <span class="text-danger">{{ item.N_i|smart_qty:item.nomenclature.unit }}</span>
+                        {% else %}
+                            <span class="text-success">0</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">{{ item.SS_i|floatformat:"-2" }}</td>
+                    <td class="text-end">{{ item.ROP_i|floatformat:"-2" }}</td>
+                    <td class="text-end fw-bold">
+                        {% if item.qty_to_order > 0 %}
+                            <span class="text-danger">{{ item.qty_to_order|smart_qty:item.nomenclature.unit }}</span>
+                        {% else %}
+                            <span class="text-success">0</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ item.order_date|date:"d.m.Y"|default:"—" }}</td>
+                    <td>
+                        {% if item.recommended_supplier %}
+                        <a href="{% url 'suppliers:detail' item.recommended_supplier.pk %}">
+                            {{ item.recommended_supplier.name|truncatechars:30 }}
+                        </a>
+                        {% else %}<span class="text-muted">—</span>{% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="10" class="text-center text-muted py-4">
+                    {% if plan.status == 'draft' %}Расчёт ещё выполняется...{% else %}Нет данных{% endif %}
+                </td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Легенда -->
+<div class="mt-2 text-muted small d-flex gap-3 flex-wrap">
+    <span><span class="badge bg-warning text-dark me-1">▮</span>Есть потребность к заказу</span>
+    <span><span class="text-danger fw-bold me-1">Красный</span>— требует закупки</span>
+    <span><span class="text-success fw-bold me-1">Зелёный</span>— запас достаточен</span>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if plan.status == 'draft' and plan.celery_task_id %}
+<script>
+const statusUrl = "{% url 'planning:task_status' plan.celery_task_id %}";
+function pollTask() {
+    fetch(statusUrl).then(r => r.json()).then(data => {
+        document.getElementById('taskState').textContent = data.status;
+        if (data.status === 'SUCCESS' || data.status === 'FAILURE') {
+            location.reload();
+        } else {
+            setTimeout(pollTask, 2000);
+        }
+    });
+}
+pollTask();
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Профиль — {{ user.username }}{% endblock %}
+
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-person-circle me-2"></i>Профиль пользователя</h5>
+
+<div class="card shadow-sm" style="max-width:500px;">
+    <div class="card-body">
+        <table class="table table-sm mb-0">
+            <tr><td class="text-muted fw-semibold">Логин</td><td>{{ user.username }}</td></tr>
+            <tr><td class="text-muted fw-semibold">Email</td><td>{{ user.email|default:"—" }}</td></tr>
+            <tr><td class="text-muted fw-semibold">Имя</td><td>{{ user.get_full_name|default:"—" }}</td></tr>
+            <tr><td class="text-muted fw-semibold">Роли</td>
+                <td>
+                    {% for ur in user.user_roles.select_related %}
+                        <span class="badge bg-primary me-1">{{ ur.role.get_name_display }}</span>
+                    {% empty %}
+                        <span class="text-muted">—</span>
+                    {% endfor %}
+                    {% if user.is_superuser %}
+                        <span class="badge bg-danger">Суперпользователь</span>
+                    {% endif %}
+                </td>
+            </tr>
+            <tr><td class="text-muted fw-semibold">Последний вход</td>
+                <td>{{ user.last_login|date:"d.m.Y H:i"|default:"—" }}</td></tr>
+        </table>
+    </div>
+</div>
+{% endblock %}

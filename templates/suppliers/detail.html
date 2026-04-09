@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}{{ supplier.name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex align-items-center gap-3">
+        <a href="{% url 'suppliers:list' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i>
+        </a>
+        <h5 class="mb-0">
+            {{ supplier.name }}
+            {% if supplier.is_blocked %}
+                <span class="badge bg-danger ms-2">ЗАБЛОКИРОВАН</span>
+            {% endif %}
+        </h5>
+    </div>
+    <a href="{% url 'suppliers:refresh' supplier.pk %}" class="btn btn-outline-info btn-sm">
+        <i class="bi bi-arrow-clockwise me-1"></i>Обновить из checko.ru
+    </a>
+</div>
+
+<div class="row g-3 mb-3">
+    <!-- Рейтинговые карточки -->
+    <div class="col-md-4">
+        <div class="card text-center shadow-sm">
+            <div class="card-body">
+                <div class="text-muted small">Скоринговый рейтинг Q_j</div>
+                <div class="display-5 fw-bold text-primary">
+                    {% if score %}{{ score.q_score }}{% else %}—{% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-center shadow-sm">
+            <div class="card-body">
+                <div class="text-muted small">Индекс риска R_j</div>
+                <div class="display-5 fw-bold {% if score and score.r_index >= 1 %}text-danger{% else %}text-warning{% endif %}">
+                    {% if score %}{{ score.r_index }}{% else %}—{% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-center shadow-sm">
+            <div class="card-body">
+                <div class="text-muted small">Итоговая оценка F_j</div>
+                <div class="display-5 fw-bold {% if score and score.f_score > 0 %}text-success{% else %}text-danger{% endif %}">
+                    {% if score %}{{ score.f_score }}{% else %}—{% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-header"><strong>Реквизиты</strong></div>
+            <div class="card-body">
+                <table class="table table-sm mb-0">
+                    <tr><td class="text-muted">ИНН</td><td>{{ supplier.inn }}</td></tr>
+                    <tr><td class="text-muted">ОГРН</td><td>{{ supplier.ogrn|default:"—" }}</td></tr>
+                    <tr><td class="text-muted">Адрес</td><td>{{ supplier.address|default:"—" }}</td></tr>
+                    <tr><td class="text-muted">Контакты</td><td>{{ supplier.contacts|default:"—" }}</td></tr>
+                    <tr><td class="text-muted">Выручка (тыс. руб.)</td><td>{{ supplier.annual_revenue }}</td></tr>
+                    <tr><td class="text-muted">Сотрудников</td><td>{{ supplier.employee_count }}</td></tr>
+                    <tr><td class="text-muted">Возраст компании</td><td>{{ supplier.company_age_years }} лет</td></tr>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-header"><strong>Риски</strong></div>
+            <div class="card-body">
+                <table class="table table-sm mb-0">
+                    <tr>
+                        <td>РНП (реестр недобросовестных)</td>
+                        <td>{% if supplier.rnp_flag %}<span class="badge bg-danger">Да</span>{% else %}<span class="badge bg-success">Нет</span>{% endif %}</td>
+                    </tr>
+                    <tr>
+                        <td>Исполнительные производства ФССП</td>
+                        <td>{% if supplier.fssp_flag %}<span class="badge bg-warning text-dark">Да</span>{% else %}<span class="badge bg-success">Нет</span>{% endif %}</td>
+                    </tr>
+                    <tr>
+                        <td>Налоговая задолженность</td>
+                        <td>{% if supplier.tax_debt_flag %}<span class="badge bg-warning text-dark">Да</span>{% else %}<span class="badge bg-success">Нет</span>{% endif %}</td>
+                    </tr>
+                    <tr>
+                        <td>Арбитражных дел</td>
+                        <td>{{ supplier.arbitrage_count }}</td>
+                    </tr>
+                    <tr>
+                        <td>Данные обновлены</td>
+                        <td>{{ supplier.risk_updated_at|date:"d.m.Y H:i"|default:"—" }}</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if nomenclatures %}
+<div class="card shadow-sm mt-3">
+    <div class="card-header"><strong>Поставляемая номенклатура</strong></div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Код</th><th>Наименование</th>
+                    <th class="text-end">Цена</th>
+                    <th class="text-end">Мин. партия</th>
+                    <th class="text-end">Срок поставки</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for sn in nomenclatures %}
+                <tr>
+                    <td><code>{{ sn.nomenclature.code }}</code></td>
+                    <td>{{ sn.nomenclature.name }}</td>
+                    <td class="text-end">{{ sn.price }} руб.</td>
+                    <td class="text-end">{{ sn.min_batch }} {{ sn.nomenclature.unit }}</td>
+                    <td class="text-end">{{ sn.lead_time_days }} дн.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+{% block title %}Генерация технического задания{% endblock %}
+
+{% block extra_css %}
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet">
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h5 class="mb-0"><i class="bi bi-file-earmark-text me-2"></i>Генерация технического задания</h5>
+  <a href="{% url 'llm:list' %}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-clock-history me-1"></i>История
+  </a>
+</div>
+
+<div class="alert alert-warning d-flex gap-2 align-items-start mb-3">
+  <i class="bi bi-exclamation-triangle-fill mt-1 flex-shrink-0"></i>
+  <span>Текст генерируется автоматически моделью ИИ. <strong>Проверьте и отредактируйте</strong> результат перед использованием в официальных документах.</span>
+</div>
+
+<form method="post" id="tzForm">
+  {% csrf_token %}
+  <input type="hidden" name="plan_item_id" id="planItemId" value="{{ prefill.plan_item_id|default:'' }}">
+
+  <div class="row g-3">
+
+    <!-- Левая колонка: источник данных + номенклатура -->
+    <div class="col-md-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-header fw-semibold">
+          <i class="bi bi-search me-1"></i>Позиция закупки
+        </div>
+        <div class="card-body">
+
+          <!-- Источник: вручную или из плана -->
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Источник данных</label>
+            <div class="d-flex gap-3">
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="source" id="srcManual"
+                       value="manual" checked onchange="toggleSource('manual')">
+                <label class="form-check-label" for="srcManual">Вручную</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="source" id="srcPlan"
+                       value="plan" onchange="toggleSource('plan')"
+                       {% if prefill.plan_item_id %}checked{% endif %}>
+                <label class="form-check-label" for="srcPlan">Из плана закупок</label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Выбор плана -->
+          <div id="planBlock" class="mb-3 {% if not prefill.plan_item_id %}d-none{% endif %}">
+            <label class="form-label fw-semibold small">План закупок</label>
+            <select id="planSelect" class="form-select form-select-sm"
+                    onchange="loadPlanItems()">
+              <option value="">— Выберите план —</option>
+              {% for plan in plans %}
+              <option value="{{ plan.pk }}">
+                План №{{ plan.pk }}: {{ plan.period_start }} — {{ plan.period_end }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <!-- Позиции плана -->
+          <div id="planItemsBlock" class="mb-3 d-none">
+            <label class="form-label fw-semibold small">Позиция плана</label>
+            <select id="planItemSelect" class="form-select form-select-sm"
+                    onchange="fillFromPlanItem()">
+              <option value="">— Выберите позицию —</option>
+            </select>
+          </div>
+
+          <!-- Номенклатура -->
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Номенклатура <span class="text-danger">*</span></label>
+            <select name="nomenclature_id" id="nomSelect" required
+                    data-placeholder="Поиск по коду или наименованию...">
+              <option></option>
+              {% regroup nomenclatures by get_group_display as grouped %}
+              {% for group in grouped %}
+              <optgroup label="{{ group.grouper }}">
+                {% for n in group.list %}
+                <option value="{{ n.pk }}"
+                    {% if prefill.nomenclature_id == n.pk %}selected{% endif %}>
+                  {{ n.code }} — {{ n.name }}
+                </option>
+                {% endfor %}
+              </optgroup>
+              {% endfor %}
+            </select>
+          </div>
+
+          <!-- Количество и ед. изм. -->
+          <div class="row g-2 mb-3">
+            <div class="col-8">
+              <label class="form-label fw-semibold small">Количество <span class="text-danger">*</span></label>
+              <input type="number" name="qty" id="qtyInput" class="form-control form-control-sm"
+                     step="0.01" min="0.01" required
+                     value="{{ prefill.qty|default:'1' }}">
+            </div>
+            <div class="col-4">
+              <label class="form-label fw-semibold small">Ед. изм.</label>
+              <input type="text" name="unit" id="unitInput" class="form-control form-control-sm"
+                     value="{{ prefill.unit|default:'' }}" placeholder="шт">
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- Правая колонка: параметры поставки -->
+    <div class="col-md-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-header fw-semibold">
+          <i class="bi bi-truck me-1"></i>Параметры поставки
+        </div>
+        <div class="card-body">
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Срок поставки (дней) <span class="text-danger">*</span></label>
+            <input type="number" name="lead_time" id="leadInput" class="form-control form-control-sm"
+                   min="1" required value="{{ prefill.lead_time|default:'30' }}">
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Место поставки</label>
+            <input type="text" name="delivery_place" class="form-control form-control-sm"
+                   value="Склад предприятия">
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Поставщик</label>
+            <input type="text" name="supplier_name" id="supplierInput"
+                   class="form-control form-control-sm"
+                   placeholder="Наименование поставщика"
+                   value="{{ prefill.supplier_name|default:'' }}">
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Цена за единицу (руб.)</label>
+            <input type="number" name="price" id="priceInput" class="form-control form-control-sm"
+                   step="0.01" min="0" placeholder="Оставьте пустым если неизвестно"
+                   value="{{ prefill.price|default:'' }}">
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- Нижняя строка: технические требования -->
+    <div class="col-12">
+      <div class="card shadow-sm">
+        <div class="card-header fw-semibold">
+          <i class="bi bi-clipboard2-check me-1"></i>Технические требования для промпта
+        </div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold small">Применяемые ГОСТ / НТД</label>
+              <input type="text" name="gost_requirements" class="form-control form-control-sm"
+                     placeholder="например: ГОСТ 8338-75, ГОСТ ISO 355-2012">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold small">Особые требования</label>
+              <input type="text" name="special_requirements" class="form-control form-control-sm"
+                     placeholder="например: морозостойкое исполнение, нержавеющая сталь">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12">
+      <button type="submit" class="btn btn-primary">
+        <i class="bi bi-stars me-1"></i>Сгенерировать ТЗ
+      </button>
+      <span class="text-muted small ms-3">
+        <i class="bi bi-info-circle me-1"></i>Генерация занимает 30–90 секунд
+      </span>
+    </div>
+
+  </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script>
+$(function() {
+  $('#nomSelect').select2({
+    theme: 'bootstrap-5',
+    placeholder: 'Поиск по коду или наименованию...',
+    allowClear: true,
+    width: '100%',
+  });
+
+  // При выборе номенклатуры — автоподставляем данные
+  $('#nomSelect').on('change', function() {
+    const nomId = $(this).val();
+    if (!nomId) return;
+    fetch(`/llm/api/nomenclature-info/?nomenclature_id=${nomId}`)
+      .then(r => r.json())
+      .then(data => {
+        if (data.unit)          document.getElementById('unitInput').value = data.unit;
+        if (data.supplier_name) document.getElementById('supplierInput').value = data.supplier_name;
+        if (data.price)         document.getElementById('priceInput').value = data.price;
+        if (data.lead_time)     document.getElementById('leadInput').value = data.lead_time;
+      });
+  });
+
+  {% if prefill.plan_item_id %}
+  toggleSource('plan');
+  {% endif %}
+});
+
+function toggleSource(src) {
+  const planBlock = document.getElementById('planBlock');
+  const planItemsBlock = document.getElementById('planItemsBlock');
+  if (src === 'plan') {
+    planBlock.classList.remove('d-none');
+  } else {
+    planBlock.classList.add('d-none');
+    planItemsBlock.classList.add('d-none');
+  }
+}
+
+function loadPlanItems() {
+  const planId = document.getElementById('planSelect').value;
+  const block = document.getElementById('planItemsBlock');
+  const sel = document.getElementById('planItemSelect');
+  if (!planId) { block.classList.add('d-none'); return; }
+
+  fetch(`/llm/api/plan-items/?plan_id=${planId}`)
+    .then(r => r.json())
+    .then(data => {
+      sel.innerHTML = '<option value="">— Выберите позицию —</option>';
+      data.items.forEach(i => {
+        sel.innerHTML += `<option value="${i.id}"
+          data-nom="${i.nomenclature_id}" data-name="${i.code} — ${i.name}"
+          data-unit="${i.unit}" data-qty="${i.qty}"
+          data-supplier="${i.supplier}">
+          ${i.code} — ${i.name} (${i.qty} ${i.unit})
+        </option>`;
+      });
+      block.classList.remove('d-none');
+    });
+}
+
+function fillFromPlanItem() {
+  const sel = document.getElementById('planItemSelect');
+  const opt = sel.options[sel.selectedIndex];
+  if (!opt || !opt.value) return;
+
+  const nomId    = opt.dataset.nom;
+  const unit     = opt.dataset.unit;
+  const qty      = opt.dataset.qty;
+  const supplier = opt.dataset.supplier;
+
+  // Устанавливаем номенклатуру в Select2
+  const nomOpt = new Option(opt.dataset.name, nomId, true, true);
+  $('#nomSelect').append(nomOpt).trigger('change');
+
+  document.getElementById('qtyInput').value      = qty;
+  document.getElementById('unitInput').value     = unit;
+  document.getElementById('supplierInput').value = supplier;
+  document.getElementById('planItemId').value    = opt.value;
+
+  // Подтягиваем цену и срок
+  fetch(`/llm/api/nomenclature-info/?nomenclature_id=${nomId}`)
+    .then(r => r.json())
+    .then(data => {
+      if (data.price)     document.getElementById('priceInput').value = data.price;
+      if (data.lead_time) document.getElementById('leadInput').value  = data.lead_time;
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% block title %}Новый MRP-расчёт{% endblock %}
+
+{% block extra_css %}
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet">
+{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-3">
+  <a href="{% url 'planning:list' %}" class="btn btn-outline-secondary btn-sm me-3">
+    <i class="bi bi-arrow-left"></i>
+  </a>
+  <h5 class="mb-0">Новый MRP-расчёт</h5>
+</div>
+
+<div class="card shadow-sm" style="max-width:960px;">
+  <div class="card-body">
+    <form method="post" id="mrpForm">
+      {% csrf_token %}
+      <div class="row g-3 mb-4">
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Начало периода</label>
+          <input type="date" name="period_start" class="form-control" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Конец периода</label>
+          <input type="date" name="period_end" class="form-control" required>
+        </div>
+      </div>
+
+      <h6 class="fw-semibold mb-1">Производственная программа</h6>
+      <p class="text-muted small mb-2">
+        Укажите валовую потребность D_i, складской запас S_i и открытые заказы O_i.
+      </p>
+
+      <div class="row g-2 mb-3 align-items-end">
+        <div class="col-md-8">
+          <label class="form-label fw-semibold small">Добавить позицию</label>
+          <select id="nomSelect" data-placeholder="Поиск по коду или наименованию...">
+            <option></option>
+            {% regroup nomenclatures by get_group_display as grouped %}
+            {% for group in grouped %}
+            <optgroup label="{{ group.grouper }}">
+              {% for n in group.list %}
+              <option value="{{ n.pk }}"
+                      data-name="{{ n.code }} — {{ n.name }}"
+                      data-unit="{{ n.unit }}"
+                      data-norm="{{ n.norm_per_unit }}"
+                      data-stock="{{ n.min_stock }}">
+                {{ n.code }} — {{ n.name }}
+              </option>
+              {% endfor %}
+            </optgroup>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <button type="button" class="btn btn-outline-primary w-100" onclick="addRow()">
+            <i class="bi bi-plus-lg me-1"></i>Добавить
+          </button>
+        </div>
+        <div class="col-md-2">
+          <button type="button" class="btn btn-outline-secondary w-100" onclick="fillDefaults()">
+            <i class="bi bi-magic me-1"></i>Авто-заполнить
+          </button>
+        </div>
+      </div>
+
+      <div class="table-responsive mb-3">
+        <table class="table table-sm table-bordered align-middle" id="programTable">
+          <thead class="table-dark">
+            <tr>
+              <th>Код / Наименование</th>
+              <th class="text-center" style="width:130px;">D_i<br><small class="fw-normal text-muted">Потребность</small></th>
+              <th class="text-center" style="width:130px;">S_i<br><small class="fw-normal text-muted">Запас</small></th>
+              <th class="text-center" style="width:130px;">O_i<br><small class="fw-normal text-muted">Заказы</small></th>
+              <th style="width:40px;"></th>
+            </tr>
+          </thead>
+          <tbody id="programBody">
+            <tr id="emptyRow">
+              <td colspan="5" class="text-center text-muted py-4">
+                <i class="bi bi-arrow-up-circle me-1"></i>Добавьте позиции через поиск
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <input type="hidden" name="production_program" id="programInput">
+      <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary" onclick="buildProgram()">
+          <i class="bi bi-play-fill me-1"></i>Запустить MRP-расчёт
+        </button>
+        <a href="{% url 'planning:list' %}" class="btn btn-outline-secondary">Отмена</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script>
+$(function() {
+  $('#nomSelect').select2({
+    theme: 'bootstrap-5',
+    placeholder: 'Поиск по коду или наименованию...',
+    allowClear: true,
+    width: '100%',
+  });
+});
+
+const rows = {};
+
+function addRow() {
+  const sel = $('#nomSelect');
+  const id = sel.val();
+  if (!id) { alert('Выберите позицию'); return; }
+  if (rows[id]) { alert('Позиция уже добавлена'); return; }
+
+  const opt  = sel.find('option:selected');
+  const name = opt.data('name');
+  const unit = opt.data('unit');
+  const norm = parseFloat(opt.data('norm')) || 0;
+  const stock= parseFloat(opt.data('stock')) || 0;
+
+  rows[id] = {name, unit, norm, stock};
+  document.getElementById('emptyRow')?.remove();
+
+  const tr = document.createElement('tr');
+  tr.id = `row_${id}`;
+  tr.innerHTML = `
+    <td>
+      <div class="fw-semibold small">${name}</div>
+      <div class="text-muted" style="font-size:.75rem;">${unit} | норма: ${norm}</div>
+    </td>
+    <td><input type="number" step="0.01" min="0" class="form-control form-control-sm text-end"
+               id="d_${id}" value="0" onchange="highlightRow('${id}')"></td>
+    <td><input type="number" step="0.01" min="0" class="form-control form-control-sm text-end"
+               id="s_${id}" value="${stock}"></td>
+    <td><input type="number" step="0.01" min="0" class="form-control form-control-sm text-end"
+               id="o_${id}" value="0"></td>
+    <td class="text-center">
+      <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow('${id}')">
+        <i class="bi bi-trash"></i>
+      </button>
+    </td>`;
+  document.getElementById('programBody').appendChild(tr);
+  sel.val(null).trigger('change');
+}
+
+function removeRow(id) {
+  document.getElementById(`row_${id}`)?.remove();
+  delete rows[id];
+  if (Object.keys(rows).length === 0) {
+    document.getElementById('programBody').innerHTML =
+      '<tr id="emptyRow"><td colspan="5" class="text-center text-muted py-4">' +
+      '<i class="bi bi-arrow-up-circle me-1"></i>Добавьте позиции через поиск</td></tr>';
+  }
+}
+
+function highlightRow(id) {
+  const val = parseFloat(document.getElementById(`d_${id}`).value) || 0;
+  const tr = document.getElementById(`row_${id}`);
+  tr.classList.toggle('table-warning', val > 0);
+}
+
+function fillDefaults() {
+  // Авто-заполняет D_i как норма * 100 единиц продукции
+  for (const id of Object.keys(rows)) {
+    const norm = rows[id].norm;
+    if (norm > 0) {
+      document.getElementById(`d_${id}`).value = Math.round(norm * 100);
+      highlightRow(id);
+    }
+  }
+}
+
+function buildProgram() {
+  const program = {};
+  for (const id of Object.keys(rows)) {
+    program[id] = {
+      D_i: parseFloat(document.getElementById(`d_${id}`).value) || 0,
+      S_i: parseFloat(document.getElementById(`s_${id}`).value) || 0,
+      O_i: parseFloat(document.getElementById(`o_${id}`).value) || 0,
+    };
+  }
+  if (Object.keys(program).length === 0) {
+    alert('Добавьте хотя бы одну позицию');
+    return false;
+  }
+  document.getElementById('programInput').value = JSON.stringify(program);
+  return true;
+}
+</script>
+{% endblock %}

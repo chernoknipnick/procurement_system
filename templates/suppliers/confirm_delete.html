@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Удалить поставщика{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center mb-3">
+    <a href="{% url 'suppliers:list' %}" class="btn btn-outline-secondary btn-sm me-3">
+        <i class="bi bi-arrow-left"></i>
+    </a>
+    <h5 class="mb-0">Удалить поставщика</h5>
+</div>
+<div class="card shadow-sm border-danger" style="max-width:500px;">
+    <div class="card-body">
+        <p>Вы уверены, что хотите удалить поставщика?</p>
+        <p class="fw-bold">{{ object.name }} (ИНН: {{ object.inn }})</p>
+        <div class="alert alert-warning py-2">
+            <i class="bi bi-exclamation-triangle me-1"></i>
+            Все связанные данные скоринга и номенклатуры будут удалены.
+        </div>
+        <form method="post" class="d-flex gap-2">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger">Удалить</button>
+            <a href="{% url 'suppliers:list' %}" class="btn btn-outline-secondary">Отмена</a>
+        </form>
+    </div>
+</div>
+{% endblock %}

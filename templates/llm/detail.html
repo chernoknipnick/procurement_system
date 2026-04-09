@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}ТЗ для {{ doc.nomenclature.code }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex align-items-center gap-3">
+        <a href="{% url 'llm:list' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i>
+        </a>
+        <h5 class="mb-0">ТЗ: {{ doc.nomenclature.name|truncatechars:60 }}</h5>
+    </div>
+    {% if doc.status == 'done' and doc.docx_filename %}
+    <a href="{% url 'llm:download' doc.pk %}" class="btn btn-success btn-sm">
+        <i class="bi bi-download me-1"></i>Скачать DOCX
+    </a>
+    {% endif %}
+</div>
+
+{% if doc.status == 'pending' %}
+<div id="statusBlock" class="alert alert-info d-flex align-items-center gap-2 mb-3">
+    <div class="spinner-border spinner-border-sm"></div>
+    <span>Генерация текста ТЗ... Это может занять до 1–2 минут.</span>
+</div>
+{% elif doc.status == 'error' %}
+<div class="alert alert-danger mb-3">
+    <strong>Ошибка генерации:</strong> {{ doc.error_message }}
+</div>
+{% endif %}
+
+<div class="alert alert-warning d-flex gap-2 align-items-start mb-3">
+    <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+    <span>Текст сгенерирован автоматически. <strong>Проверьте и отредактируйте</strong> перед использованием в официальных документах.</span>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header d-flex justify-content-between">
+        <strong>Сгенерированный текст ТЗ</strong>
+        <small class="text-muted">{{ doc.created_at|date:"d.m.Y H:i" }} — {{ doc.created_by }}</small>
+    </div>
+    <div class="card-body">
+        <form method="post" id="editForm">
+            {% csrf_token %}
+            <textarea name="generated_text" class="form-control font-monospace"
+                      rows="25" id="textArea"
+                      {% if doc.status == 'pending' %}readonly{% endif %}>{{ doc.generated_text }}</textarea>
+            <div class="mt-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary" {% if doc.status == 'pending' %}disabled{% endif %}>
+                    <i class="bi bi-save me-1"></i>Сохранить изменения
+                </button>
+                {% if doc.status == 'done' and doc.docx_filename %}
+                <a href="{% url 'llm:download' doc.pk %}" class="btn btn-outline-success">
+                    <i class="bi bi-file-word me-1"></i>Скачать DOCX
+                </a>
+                {% endif %}
+                <a href="{% url 'llm:generate' %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-plus me-1"></i>Новое ТЗ
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header"><strong>Информация о позиции</strong></div>
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-6">
+                <table class="table table-sm mb-0">
+                    <tr><td class="text-muted">Код</td><td>{{ doc.nomenclature.code }}</td></tr>
+                    <tr><td class="text-muted">Наименование</td><td>{{ doc.nomenclature.name }}</td></tr>
+                    <tr><td class="text-muted">Единица</td><td>{{ doc.nomenclature.unit }}</td></tr>
+                    <tr><td class="text-muted">Группа</td><td>{{ doc.nomenclature.get_group_display }}</td></tr>
+                </table>
+            </div>
+            <div class="col-md-6">
+                <div class="text-muted small mb-1">Параметры запроса:</div>
+                <pre class="bg-light p-2 rounded small">{{ doc.prompt_text|default:"—" }}</pre>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if doc.status == 'pending' and doc.celery_task_id %}
+<script>
+function pollStatus() {
+    fetch("{% url 'llm:task_status' doc.celery_task_id %}")
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'SUCCESS') {
+                location.reload();
+            } else if (data.status === 'FAILURE') {
+                document.getElementById('statusBlock').innerHTML =
+                    '<div class="alert alert-danger">Ошибка генерации. Попробуйте снова.</div>';
+            } else {
+                setTimeout(pollStatus, 3000);
+            }
+        });
+}
+pollStatus();
+</script>
+{% endif %}
+{% endblock %}
