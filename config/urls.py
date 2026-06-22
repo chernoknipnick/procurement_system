@@ -15,7 +15,9 @@ urlpatterns = [
     path('suppliers/', include('apps.suppliers.urls', namespace='suppliers')),
     path('requests/', include('apps.requests.urls', namespace='requests')),
     # DRF API
+    path('api/suppliers/', include('apps.suppliers.api_urls')),
     path('api/planning/', include('apps.planning.api_urls')),
     path('api/forecasting/', include('apps.forecasting.api_urls')),
     path('api/llm/', include('apps.llm.api_urls')),
+    path('api/integration/', include('apps.integration.api_urls')),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
