@@ -88,7 +88,7 @@
 </div>
 <div class="mb-3">
 <label class="form-label">ИНН компании</label>
-<input type="text" id="innInput" class="form-control form-control-lg" placeholder="7701000541 или 1234567890" maxlength="12" autofocus>
+<input type="text" id="innInput" class="form-control form-control-lg" placeholder="7736050003 или 7728433010" maxlength="12" autofocus>
 <small class="text-muted">10 или 12 цифр</small>
 </div>
 <button class="btn btn-primary w-100 btn-lg" onclick="parseByInn()" id="parseBtn">
@@ -122,6 +122,7 @@ headers: {
 'Content-Type': 'application/json',
 'X-CSRFToken': getCsrfToken(),
 },
+credentials: 'include',
 body: JSON.stringify({ inn: inn })
 })
 .then(r => r.json())
@@ -129,8 +130,10 @@ body: JSON.stringify({ inn: inn })
 if (data.status === 'success') {
 showResult('success', 'Добавлено: ' + data.supplier_name);
 setTimeout(() => location.reload(), 1000);
+} else if (data.detail) {
+showResult('error', 'Требуется авторизация');
 } else {
-showResult('error', data.message || 'Ошибка');
+showResult('error', data.message || data.error || 'Ошибка');
 }
 })
 .catch(e => showResult('error', e.message))
@@ -145,7 +148,11 @@ box.className = 'result-box show result-' + type;
 box.innerHTML = msg;
 }
 function getCsrfToken() {
-return document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
+let token = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
+if (!token) {
+token = document.cookie.split(';').find(c => c.includes('csrftoken'))?.split('=')[1];
+}
+return token || '';
 }
 document.getElementById('innInput').addEventListener('input', (e) => {
 e.target.value = e.target.value.replace(/[^\d]/g, '');
