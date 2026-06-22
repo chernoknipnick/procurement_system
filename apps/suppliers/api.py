@@ -20,9 +20,9 @@ class SupplierViewSet(viewsets.ModelViewSet):
         """Парсить поставщика по ИНН (асинхронно через Celery)."""
         inn = request.data.get('inn', '').strip()
 
-        if not inn or len(inn) != 12 or not inn.isdigit():
+        if not inn or len(inn) not in (10, 12) or not inn.isdigit():
             return Response(
-                {'error': 'ИНН должен быть 12-значным числом'},
+                {'error': 'ИНН должен быть 10 или 12 цифр'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
@@ -90,9 +90,9 @@ class SupplierViewSet(viewsets.ModelViewSet):
         """Парсить поставщика синхронно (не рекомендуется, используйте async)."""
         inn = request.data.get('inn', '').strip()
 
-        if not inn or len(inn) != 12 or not inn.isdigit():
+        if not inn or len(inn) not in (10, 12) or not inn.isdigit():
             return Response(
-                {'error': 'ИНН должен быть 12-значным числом'},
+                {'error': 'ИНН должен быть 10 или 12 цифр'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 

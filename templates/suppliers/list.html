@@ -87,8 +87,9 @@
 <button class="btn-close" onclick="closeParserModal()"></button>
 </div>
 <div class="mb-3">
-<label class="form-label">ИНН компании (12 цифр)</label>
-<input type="text" id="innInput" class="form-control form-control-lg" placeholder="7701000541" maxlength="12" autofocus>
+<label class="form-label">ИНН компании</label>
+<input type="text" id="innInput" class="form-control form-control-lg" placeholder="7701000541 или 1234567890" maxlength="12" autofocus>
+<small class="text-muted">10 или 12 цифр</small>
 </div>
 <button class="btn btn-primary w-100 btn-lg" onclick="parseByInn()" id="parseBtn">
 <i class="bi bi-search me-2"></i>Найти
@@ -108,8 +109,8 @@ document.getElementById('innInput').value = '';
 }
 function parseByInn() {
 const inn = document.getElementById('innInput').value.trim();
-if (!inn || inn.length !== 12) {
-showResult('error', 'Введите 12 цифр');
+if (!inn || (inn.length !== 10 && inn.length !== 12)) {
+showResult('error', 'ИНН должен быть 10 или 12 цифр');
 return;
 }
 const btn = document.getElementById('parseBtn');
