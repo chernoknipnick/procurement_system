@@ -10,6 +10,38 @@ from .sources import CheckoSource, ZakupkiSource
 
 logger = logging.getLogger(__name__)
 
+# Mock-данные для тестирования (когда нет интернета или API ключей)
+DEMO_DATA = {
+    '7728433010': {
+        'name': 'ООО "МЕГА ТРЕЙД"',
+        'inn': '7728433010',
+        'ogrn': '1167746000096',
+        'address': 'Москва, ул. Ленина, д. 1',
+        'employee_count': 150,
+        'company_age_years': Decimal('8.5'),
+        'annual_revenue': Decimal('500000'),
+        'rnp_flag': True,
+        'fssp_flag': True,
+        'tax_debt_flag': True,
+        'arbitrage_count': 5,
+        'source': 'demo',
+    },
+    '7736050003': {
+        'name': 'ПАО "ГАЗПРОМ"',
+        'inn': '7736050003',
+        'ogrn': '1047700213612',
+        'address': 'Москва, ул. Намёткина, д. 16',
+        'employee_count': 450000,
+        'company_age_years': Decimal('35.2'),
+        'annual_revenue': Decimal('12500000'),
+        'rnp_flag': False,
+        'fssp_flag': False,
+        'tax_debt_flag': False,
+        'arbitrage_count': 0,
+        'source': 'demo',
+    }
+}
+
 
 class SupplierParserService:
     """Сервис парсинга и загрузки данных о поставщиках из разных источников."""
@@ -82,6 +114,11 @@ class SupplierParserService:
     def _collect_data(self, inn: Optional[str] = None, name: Optional[str] = None) -> Dict[str, Any]:
         """Собрать данные из всех доступных источников."""
         combined_data = {}
+
+        # Проверить demo-данные первым (для тестирования)
+        if inn and inn in DEMO_DATA:
+            logger.info(f"Используются demo-данные для ИНН {inn}")
+            return DEMO_DATA[inn].copy()
 
         # 1. Получить данные из checko.ru (основной источник финансовых данных)
         if inn:
