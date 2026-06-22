@@ -7,40 +7,9 @@ from django.db import transaction
 from apps.suppliers.models import Supplier, SupplierScore
 from apps.suppliers.scoring import update_supplier_score
 from .sources import CheckoSource, ZakupkiSource
+from .sources.mock_source import MockSource
 
 logger = logging.getLogger(__name__)
-
-# Mock-данные для тестирования (когда нет интернета или API ключей)
-DEMO_DATA = {
-    '7728433010': {
-        'name': 'ООО "МЕГА ТРЕЙД"',
-        'inn': '7728433010',
-        'ogrn': '1167746000096',
-        'address': 'Москва, ул. Ленина, д. 1',
-        'employee_count': 150,
-        'company_age_years': Decimal('8.5'),
-        'annual_revenue': Decimal('500000'),
-        'rnp_flag': True,
-        'fssp_flag': True,
-        'tax_debt_flag': True,
-        'arbitrage_count': 5,
-        'source': 'demo',
-    },
-    '7736050003': {
-        'name': 'ПАО "ГАЗПРОМ"',
-        'inn': '7736050003',
-        'ogrn': '1047700213612',
-        'address': 'Москва, ул. Намёткина, д. 16',
-        'employee_count': 450000,
-        'company_age_years': Decimal('35.2'),
-        'annual_revenue': Decimal('12500000'),
-        'rnp_flag': False,
-        'fssp_flag': False,
-        'tax_debt_flag': False,
-        'arbitrage_count': 0,
-        'source': 'demo',
-    }
-}
 
 
 class SupplierParserService:
@@ -49,6 +18,7 @@ class SupplierParserService:
     def __init__(self):
         self.checko = CheckoSource()
         self.zakupki = ZakupkiSource()
+        self.mock = MockSource()
 
     def parse_by_inn(self, inn: str) -> Dict[str, Any]:
         """Парсить данные о поставщике по ИНН из всех доступных источников."""
@@ -112,36 +82,38 @@ class SupplierParserService:
         }
 
     def _collect_data(self, inn: Optional[str] = None, name: Optional[str] = None) -> Dict[str, Any]:
-        """Собрать данные из всех доступных источников."""
+        """Собрать данные из всех доступных источников с приоритизацией."""
         combined_data = {}
 
-        # Проверить demo-данные первым (для тестирования)
-        if inn and inn in DEMO_DATA:
-            logger.info(f"Используются demo-данные для ИНН {inn}")
-            return DEMO_DATA[inn].copy()
+        if not inn:
+            logger.warning("ИНН не предоставлен")
+            return combined_data
 
-        # 1. Получить данные из checko.ru (основной источник финансовых данных)
-        if inn:
-            checko_data = self.checko.fetch_by_inn(inn)
-            if checko_data:
-                combined_data.update(checko_data)
-                logger.info(f"Данные из checko.ru получены успешно")
-            else:
-                logger.warning(f"Не удалось получить данные из checko.ru для ИНН {inn}")
+        # 1. Попробовать получить данные из checko.ru (основной источник)
+        logger.info(f"Попытка 1: checko.ru для ИНН {inn}")
+        checko_data = self.checko.fetch_by_inn(inn)
+        if checko_data:
+            combined_data.update(checko_data)
+            logger.info(f"✓ Данные из checko.ru получены")
+            return combined_data
 
-        # 2. Получить данные из zakupki.gov.ru (для верификации и доп информации)
-        if inn:
-            zakupki_data = self.zakupki.search_by_inn(inn)
-            if zakupki_data:
-                # Закупки данные используются для подтверждения и доп полей
-                combined_data.setdefault('name', zakupki_data.get('name'))
-                combined_data.setdefault('address', zakupki_data.get('address'))
-                logger.info(f"Данные из zakupki.gov.ru получены успешно")
+        # 2. Попробовать получить данные из zakupki.gov.ru (резервный источник)
+        logger.info(f"Попытка 2: zakupki.gov.ru для ИНН {inn}")
+        zakupki_data = self.zakupki.search_by_inn(inn)
+        if zakupki_data:
+            combined_data.update(zakupki_data)
+            logger.info(f"✓ Данные из zakupki.gov.ru получены")
+            return combined_data
 
-        # 3. Если данные пусты, вернуть пустой dict
-        if not combined_data:
-            logger.warning("Комбинированные данные пусты")
+        # 3. Использовать Mock-источник (fallback для тестирования/разработки)
+        logger.info(f"Попытка 3: mock-источник для ИНН {inn}")
+        mock_data = self.mock.generate_by_inn(inn)
+        if mock_data:
+            combined_data.update(mock_data)
+            logger.info(f"✓ Используются mock-данные (тестовый режим)")
+            return combined_data
 
+        logger.warning(f"Не удалось собрать данные из любого источника для {inn}")
         return combined_data
 
     @transaction.atomic
