@@ -94,6 +94,44 @@ def generate_view(request):
 
 
 @login_required
+def generate_for_plan_view(request, plan_id):
+    """Запустить генерацию ТЗ сразу по всем позициям плана, требующим заказа."""
+    plan = get_object_or_404(PurchasePlan, pk=plan_id)
+    items = (plan.items.filter(qty_to_order__gt=0)
+             .select_related('nomenclature', 'recommended_supplier'))
+
+    created = 0
+    for pi in items:
+        sn = None
+        if pi.recommended_supplier:
+            sn = SupplierNomenclature.objects.filter(
+                supplier=pi.recommended_supplier, nomenclature=pi.nomenclature
+            ).first()
+        doc = GeneratedDocument.objects.create(
+            nomenclature=pi.nomenclature,
+            qty=pi.qty_to_order,
+            unit=pi.nomenclature.unit,
+            lead_time=sn.lead_time_days if sn else 30,
+            delivery_place='Склад предприятия',
+            supplier_name=pi.recommended_supplier.name if pi.recommended_supplier else '',
+            price=sn.price if sn else None,
+            plan_item=pi,
+            created_by=request.user,
+            status=GeneratedDocument.STATUS_PENDING,
+        )
+        task = generate_tz.delay(doc.pk)
+        doc.celery_task_id = task.id
+        doc.save(update_fields=['celery_task_id'])
+        created += 1
+
+    if created:
+        messages.success(request, f'Запущена генерация ТЗ для {created} позиций плана №{plan.pk}.')
+    else:
+        messages.warning(request, 'В этом плане нет позиций к заказу — нечего генерировать.')
+    return redirect('llm:list')
+
+
+@login_required
 def get_plan_items_view(request):
     """AJAX — возвращает позиции плана для выбора в форме."""
     plan_id = request.GET.get('plan_id')

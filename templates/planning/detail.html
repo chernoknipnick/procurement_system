@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% load procurement_tags %}
 {% block title %}План закупок №{{ plan.pk }}{% endblock %}
+{% block page_title %}План закупок №{{ plan.pk }}{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -18,16 +19,28 @@
             </span>
         </h5>
     </div>
-    {% if plan.status == 'calculated' %}
     <div class="d-flex gap-2">
+        {% if plan.status != 'draft' %}
+        <a href="{% url 'planning:export' plan.pk %}" class="btn btn-outline-success btn-sm">
+            <i class="bi bi-file-earmark-excel me-1"></i>Excel
+        </a>
+        {% endif %}
+        {% if plan.status == 'calculated' %}
         <a href="{% url 'requests:from_plan' plan.pk %}" class="btn btn-success btn-sm">
             <i class="bi bi-clipboard-plus me-1"></i>Сформировать заявку
         </a>
         <a href="{% url 'llm:generate' %}" class="btn btn-outline-info btn-sm">
-            <i class="bi bi-file-earmark-text me-1"></i>Генерация ТЗ
+            <i class="bi bi-file-earmark-text me-1"></i>Генерация ТЗ (1 позиция)
         </a>
+        <a href="{% url 'llm:generate_for_plan' plan.pk %}" class="btn btn-outline-info btn-sm"
+           onclick="return confirm('Сгенерировать ТЗ для всех позиций плана, требующих заказа?');">
+            <i class="bi bi-files me-1"></i>ТЗ по всему плану
+        </a>
+        <a href="{% url 'planning:approve' plan.pk %}" class="btn btn-primary btn-sm">
+            <i class="bi bi-check-lg me-1"></i>Утвердить план
+        </a>
+        {% endif %}
     </div>
-    {% endif %}
 </div>
 
 <div class="card shadow-sm mb-3">
@@ -37,6 +50,23 @@
         <span><strong>Дата:</strong> {{ plan.created_at|date:"d.m.Y H:i" }}</span>
     </div>
 </div>
+
+{% if plan.total_cost is not None or plan.budget is not None %}
+<div class="card shadow-sm mb-3 border-primary">
+    <div class="card-body py-2">
+        <strong class="me-3">Оптимизация (ЛП):</strong>
+        {% if plan.budget is not None %}
+        <span class="me-4"><strong>Бюджет B:</strong> {{ plan.budget|floatformat:2 }} руб.</span>
+        {% endif %}
+        {% if plan.total_cost is not None %}
+        <span class="me-4"><strong>Совокупные затраты:</strong> {{ plan.total_cost|floatformat:2 }} руб.</span>
+        {% endif %}
+        {% if plan.lp_status %}
+        <span class="badge {% if plan.lp_status == 'optimal' %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ plan.lp_status }}</span>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
 
 {% if plan.status == 'draft' and plan.celery_task_id %}
 <div id="taskStatus" class="alert alert-info">
@@ -58,6 +88,7 @@
                 <tr>
                     <th>Код</th>
                     <th>Наименование</th>
+                    <th>Ед.</th>
                     <th class="text-end">
                         D<sub>i</sub>
                         <div class="fw-normal text-muted" style="font-size:.7rem;">Валовая потребность</div>
@@ -65,6 +96,10 @@
                     <th class="text-end">
                         S<sub>i</sub>
                         <div class="fw-normal text-muted" style="font-size:.7rem;">Складской запас</div>
+                    </th>
+                    <th class="text-end">
+                        O<sub>i</sub>
+                        <div class="fw-normal text-muted" style="font-size:.7rem;">Открытые заказы</div>
                     </th>
                     <th class="text-end">
                         N<sub>i</sub>
@@ -79,6 +114,14 @@
                         <div class="fw-normal text-muted" style="font-size:.7rem;">Точка заказа</div>
                     </th>
                     <th class="text-end">
+                        Ожид. спрос
+                        <div class="fw-normal text-muted" style="font-size:.7rem;">След. период (прогноз)</div>
+                    </th>
+                    <th class="text-end">
+                        Заказывали
+                        <div class="fw-normal text-muted" style="font-size:.7rem;">Раз (история)</div>
+                    </th>
+                    <th class="text-end">
                         К заказу
                         <div class="fw-normal text-muted" style="font-size:.7rem;">Рекомендуемый объём</div>
                     </th>
@@ -91,8 +134,10 @@
                 <tr {% if item.qty_to_order > 0 %}class="table-warning"{% endif %}>
                     <td><code>{{ item.nomenclature.code }}</code></td>
                     <td>{{ item.nomenclature.name }}</td>
+                    <td class="text-muted">{{ item.nomenclature.unit }}</td>
                     <td class="text-end">{{ item.D_i|smart_qty:item.nomenclature.unit }}</td>
                     <td class="text-end">{{ item.S_i|smart_qty:item.nomenclature.unit }}</td>
+                    <td class="text-end">{{ item.O_i|smart_qty:item.nomenclature.unit }}</td>
                     <td class="text-end fw-bold">
                         {% if item.N_i > 0 %}
                             <span class="text-danger">{{ item.N_i|smart_qty:item.nomenclature.unit }}</span>
@@ -100,8 +145,17 @@
                             <span class="text-success">0</span>
                         {% endif %}
                     </td>
-                    <td class="text-end">{{ item.SS_i|floatformat:"-2" }}</td>
-                    <td class="text-end">{{ item.ROP_i|floatformat:"-2" }}</td>
+                    <td class="text-end">{{ item.SS_i|smart_qty:item.nomenclature.unit }}</td>
+                    <td class="text-end">{{ item.ROP_i|smart_qty:item.nomenclature.unit }}</td>
+                    <td class="text-end">
+                        {% if item.expected_demand is not None %}
+                            {{ item.expected_demand|smart_qty:item.nomenclature.unit }}
+                        {% else %}<span class="text-muted">—</span>{% endif %}
+                    </td>
+                    <td class="text-end">
+                        {% if item.order_count > 0 %}{{ item.order_count }}
+                        {% else %}<span class="text-muted">0</span>{% endif %}
+                    </td>
                     <td class="text-end fw-bold">
                         {% if item.qty_to_order > 0 %}
                             <span class="text-danger">{{ item.qty_to_order|smart_qty:item.nomenclature.unit }}</span>
@@ -113,13 +167,29 @@
                     <td>
                         {% if item.recommended_supplier %}
                         <a href="{% url 'suppliers:detail' item.recommended_supplier.pk %}">
-                            {{ item.recommended_supplier.name|truncatechars:30 }}
+                            {{ item.recommended_supplier.name|truncatechars:26 }}
                         </a>
+                        <a href="{% url 'suppliers:compare' item.nomenclature.pk %}"
+                           class="ms-1 text-muted" title="Почему этот поставщик? Сравнить">
+                            <i class="bi bi-bar-chart-steps"></i>
+                        </a>
+                        {% if item.supplier_allocation|length > 1 %}
+                        <div class="small text-muted mt-1" title="Оптимальное распределение объёма (ЛП)">
+                            {% for a in item.supplier_allocation %}
+                            <div>↳ {{ a.supplier_name|truncatechars:22 }}: {{ a.qty|floatformat:"-2" }} × {{ a.price|floatformat:2 }}</div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                        {% if item.shortage > 0 %}
+                        <div class="small text-danger mt-1" title="Дефицит при ограничении бюджета">
+                            дефицит: {{ item.shortage|smart_qty:item.nomenclature.unit }}
+                        </div>
+                        {% endif %}
                         {% else %}<span class="text-muted">—</span>{% endif %}
                     </td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="10" class="text-center text-muted py-4">
+                <tr><td colspan="13" class="text-center text-muted py-4">
                     {% if plan.status == 'draft' %}Расчёт ещё выполняется...{% else %}Нет данных{% endif %}
                 </td></tr>
                 {% endfor %}

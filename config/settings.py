@@ -6,6 +6,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = config('SECRET_KEY')
 DEBUG = config('DEBUG', default=False, cast=bool)
 ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost').split(',')
+CSRF_TRUSTED_ORIGINS = ['http://localhost:8000', 'http://127.0.0.1:8000']
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -24,6 +25,8 @@ INSTALLED_APPS = [
     'apps.forecasting',
     'apps.llm',
     'apps.requests',
+    'apps.integration',
+    'apps.analytics',
 ]
 
 MIDDLEWARE = [
@@ -106,6 +109,14 @@ CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = TIME_ZONE
 
+# Регламентная отправка очереди обмена в 1С (каждые 2 минуты)
+CELERY_BEAT_SCHEDULE = {
+    'integration-process-outbox': {
+        'task': 'integration.process_outbox',
+        'schedule': 120.0,
+    },
+}
+
 # Cache (Redis)
 CACHES = {
     'default': {
@@ -134,3 +145,19 @@ REST_FRAMEWORK = {
         'rest_framework.permissions.IsAuthenticated',
     ],
 }
+
+
+# ---------------------------------------------------------------------------
+# Интеграция с 1С:Предприятие 8.3
+# ---------------------------------------------------------------------------
+from decouple import config as _config  # noqa: E402
+
+# Исходящий клиент (Django -> 1С): HTTP-сервис 1С
+ONEC_BASE_URL = _config('ONEC_BASE_URL', default='')
+ONEC_USER = _config('ONEC_USER', default='')
+ONEC_PASSWORD = _config('ONEC_PASSWORD', default='')
+ONEC_TIMEOUT = _config('ONEC_TIMEOUT', default=30, cast=int)
+ONEC_VERIFY_SSL = _config('ONEC_VERIFY_SSL', default=True, cast=bool)
+
+# Входящий ключ (1С -> Django): заголовок X-1C-Api-Key
+ONEC_INBOUND_API_KEY = _config('ONEC_INBOUND_API_KEY', default='')

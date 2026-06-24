@@ -9,7 +9,7 @@
 | Backend | Python 3.11 + Django 4.2 + DRF 3.14 |
 | БД | PostgreSQL 15 |
 | Очередь | Celery 5.3 + Redis 7.0 |
-| ML | Prophet 1.1 + scikit-learn 1.3 |
+| ML | statsmodels (Holt-Winters) + scikit-learn 1.3 |
 | LLM | Ollama 0.3.x + Mistral 7B (локально) |
 | Frontend | Bootstrap 5.3 + Chart.js 4.x |
 | Деплой | Docker 24.x + Docker Compose 2.x |
@@ -43,6 +43,23 @@ docker compose exec web python manage.py collectstatic --noinput
 
 Система доступна по адресу: **http://localhost**
 
+## Запуск «в один клик» (для демонстрации)
+
+После первичной настройки (шаги выше выполнены хотя бы раз) систему можно
+поднимать одним действием:
+
+1. **Двойной клик по `start.bat`** в корне проекта. Скрипт сам:
+   проверит и при необходимости запустит Docker Desktop → поднимет все
+   контейнеры (`docker compose up -d`) → дождётся готовности веб-приложения →
+   запустит Apache (XAMPP) для обмена с 1С → откроет браузер на
+   `http://localhost:8000`. Занимает ~10–30 секунд, если образы уже собраны.
+2. Для остановки — **двойной клик по `stop.bat`** (`docker compose down`,
+   данные в томах сохраняются).
+
+> Примечание: `start.bat` рассчитан на стандартные пути установки
+> (Docker Desktop в `C:\Program Files\Docker`, XAMPP в `C:\xampp`). Если пути
+> отличаются — поправьте их в начале скрипта.
+
 ## Структура проекта
 
 ```
@@ -53,7 +70,7 @@ procurement_system/
 │   ├── nomenclature/        # Справочник МТР и ПКИ
 │   ├── suppliers/           # Реестр поставщиков, скоринг
 │   ├── planning/            # MRP-расчёт
-│   ├── forecasting/         # Прогнозирование Prophet
+│   ├── forecasting/         # Прогнозирование (Holt-Winters)
 │   ├── llm/                 # Генерация ТЗ через Ollama
 │   └── requests/            # Заявки и согласование
 ├── templates/               # HTML-шаблоны

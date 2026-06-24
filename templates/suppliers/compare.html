@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% load procurement_tags %}
+{% block title %}Сравнение поставщиков — {{ nomenclature.code }}{% endblock %}
+{% block page_title %}Сравнение поставщиков{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-3 mb-3">
+  <a href="javascript:history.back()" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
+  <h5 class="mb-0">
+    Сравнение поставщиков
+    <span class="text-muted">· <code>{{ nomenclature.code }}</code> {{ nomenclature.name }}</span>
+  </h5>
+</div>
+
+<div class="alert alert-info d-flex gap-2 align-items-start">
+  <i class="bi bi-info-circle-fill mt-1"></i>
+  <span>MRP выбирает поставщика с <strong>максимальной итоговой оценкой F<sub>j</sub></strong>
+  (F = 0.6·Q − 0.4·R) среди <strong>активных</strong>. Заблокированные показаны, но не выбираются.
+  Лучшая цена выделена зелёным.</span>
+</div>
+
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0 align-middle">
+      <thead class="table-dark">
+        <tr>
+          <th>Поставщик</th>
+          <th class="text-end">Цена, ₽</th>
+          <th class="text-end">Срок, дн.</th>
+          <th class="text-end">Мин. партия</th>
+          <th class="text-end">Q<sub>j</sub></th>
+          <th class="text-end">R<sub>j</sub></th>
+          <th class="text-end">F<sub>j</sub></th>
+          <th>Риск-флаги</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in offers %}
+        <tr class="{% if o.supplier_id == recommended_id %}table-success{% elif o.supplier.is_blocked %}table-danger{% endif %}">
+          <td>
+            <a href="{% url 'suppliers:detail' o.supplier.pk %}">{{ o.supplier.name|truncatechars:32 }}</a>
+            {% if o.supplier_id == recommended_id %}
+              <span class="badge bg-success ms-1"><i class="bi bi-check-lg"></i> выбран MRP</span>
+            {% elif o.supplier.is_blocked %}
+              <span class="badge bg-danger ms-1">заблокирован</span>
+            {% endif %}
+          </td>
+          <td class="text-end {% if o.price == min_price %}fw-bold text-success{% endif %}">
+            {{ o.price|spaced:2 }}{% if o.price == min_price %} <i class="bi bi-trophy-fill"></i>{% endif %}
+          </td>
+          <td class="text-end">{{ o.lead_time_days }}</td>
+          <td class="text-end">{{ o.min_batch|floatformat:0 }}</td>
+          <td class="text-end">{% if o.supplier.score %}{{ o.supplier.score.q_score|floatformat:3 }}{% else %}—{% endif %}</td>
+          <td class="text-end">{% if o.supplier.score %}{{ o.supplier.score.r_index|floatformat:3 }}{% else %}—{% endif %}</td>
+          <td class="text-end fw-bold {% if o.supplier.score and o.supplier.score.f_score > 0 %}text-success{% else %}text-danger{% endif %}">
+            {% if o.supplier.score %}{{ o.supplier.score.f_score|floatformat:3 }}{% else %}—{% endif %}
+          </td>
+          <td>
+            {% if o.supplier.rnp_flag %}<span class="badge bg-danger" title="Реестр недобросовестных">РНП</span>{% endif %}
+            {% if o.supplier.fssp_flag %}<span class="badge bg-warning text-dark" title="Исполнительные производства">ФССП</span>{% endif %}
+            {% if o.supplier.tax_debt_flag %}<span class="badge bg-warning text-dark" title="Налоговая задолженность">Налоги</span>{% endif %}
+            {% if o.supplier.arbitrage_count %}<span class="badge bg-secondary" title="Арбитражные дела">Арбитраж: {{ o.supplier.arbitrage_count }}</span>{% endif %}
+            {% if not o.supplier.rnp_flag and not o.supplier.fssp_flag and not o.supplier.tax_debt_flag and not o.supplier.arbitrage_count %}
+              <span class="text-success small"><i class="bi bi-shield-check"></i> чисто</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <a href="{% url 'suppliers:detail' o.supplier.pk %}" class="btn btn-outline-primary btn-sm py-0">карточка</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="text-center text-muted py-4">
+          Для этой позиции нет поставщиков с прайсом.
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

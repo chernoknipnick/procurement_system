@@ -29,6 +29,9 @@ class Supplier(models.Model):
     annual_revenue = models.DecimalField('Годовая выручка (тыс. руб.)',
                                           max_digits=18, decimal_places=2, default=0)
 
+    external_1c_ref = models.CharField('Код в 1С (GUID)', max_length=128,
+                                       blank=True, db_index=True)
+    synced_at = models.DateTimeField('Синхронизировано с 1С', null=True, blank=True)
     risk_updated_at = models.DateTimeField('Дата обновления риска', null=True, blank=True)
     created_at = models.DateTimeField('Создан', auto_now_add=True)
     updated_at = models.DateTimeField('Обновлён', auto_now=True)
@@ -76,16 +79,20 @@ class SupplierScore(models.Model):
                                      related_name='score', verbose_name='Поставщик')
 
     # Веса критериев скоринга Q_j
-    w1 = models.DecimalField('w1 — выручка', max_digits=4, decimal_places=2, default='0.35')
-    w2 = models.DecimalField('w2 — стаж', max_digits=4, decimal_places=2, default='0.30')
-    w3 = models.DecimalField('w3 — сотрудники', max_digits=4, decimal_places=2, default='0.20')
+    w1 = models.DecimalField('w1 — выручка', max_digits=4, decimal_places=2, default='0.30')
+    w2 = models.DecimalField('w2 — стаж', max_digits=4, decimal_places=2, default='0.25')
+    w3 = models.DecimalField('w3 — сотрудники', max_digits=4, decimal_places=2, default='0.15')
     w4 = models.DecimalField('w4 — цена', max_digits=4, decimal_places=2, default='0.15')
+    w5 = models.DecimalField('w5 — история сотрудничества', max_digits=4, decimal_places=2,
+                              default='0.15')
 
-    # Нормализованные значения критериев скоринга v1..v4
+    # Нормализованные значения критериев скоринга v1..v5
     v1 = models.DecimalField('v1', max_digits=6, decimal_places=4, default=0)
     v2 = models.DecimalField('v2', max_digits=6, decimal_places=4, default=0)
     v3 = models.DecimalField('v3', max_digits=6, decimal_places=4, default=0)
     v4 = models.DecimalField('v4', max_digits=6, decimal_places=4, default=0)
+    # v5 — нормализованное число прошлых (не отклонённых) заявок с этим поставщиком.
+    v5 = models.DecimalField('v5 — история сотрудничества', max_digits=6, decimal_places=4, default=0)
 
     # Показатели риска r1..r9 (бинарные / нормализованные)
     r1 = models.DecimalField('r1 — РНП', max_digits=4, decimal_places=2, default=0)

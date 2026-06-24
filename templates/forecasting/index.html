@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load procurement_tags %}
 {% block title %}Прогнозирование потребности{% endblock %}
 
 {% block extra_css %}
@@ -10,25 +11,32 @@
 </style>
 {% endblock %}
 
+{% block page_title %}Прогнозирование потребности (Holt-Winters){% endblock %}
+
 {% block content %}
-<h5 class="mb-3"><i class="bi bi-graph-up me-2"></i>Прогнозирование потребности (Prophet)</h5>
 
 <div class="card shadow-sm mb-3">
   <div class="card-body">
     <div class="row g-3 align-items-end">
       <div class="col-md-6">
-        <label class="form-label fw-semibold">Позиция номенклатуры</label>
+        <label class="form-label fw-semibold d-flex justify-content-between">
+          <span>Позиция номенклатуры</span>
+          <span class="text-muted fw-normal small">всего планов закупок: {{ plans_total }}</span>
+        </label>
         <select id="nomSelect" class="form-select" data-placeholder="Введите код или наименование...">
           <option></option>
           {% regroup nomenclatures by get_group_display as grouped %}
           {% for group in grouped %}
           <optgroup label="{{ group.grouper }}">
             {% for n in group.list %}
-            <option value="{{ n.pk }}" data-code="{{ n.code }}">{{ n.code }} — {{ n.name }}</option>
+            <option value="{{ n.pk }}" data-code="{{ n.code }}" data-points="{{ n.history_points }}">
+              {{ n.code }} — {{ n.name }} ({{ n.history_points }} точек истории)
+            </option>
             {% endfor %}
           </optgroup>
           {% endfor %}
         </select>
+        <div class="form-text">В скобках — число точек истории. Для прогноза нужно ≥ 3, для сезонности — ≥ 24.</div>
       </div>
       <div class="col-md-2">
         <label class="form-label fw-semibold">Горизонт</label>
@@ -51,6 +59,65 @@
     </div>
   </div>
 </div>
+
+{% if watchlist.items %}
+<div class="card shadow-sm mb-3 border-warning">
+  <div class="card-header bg-warning-subtle d-flex justify-content-between align-items-center">
+    <strong><i class="bi bi-exclamation-triangle-fill text-warning me-1"></i>Требуют заказа в ближайшее время</strong>
+    <span class="text-muted small">по актуальным расчётам MRP · {{ watchlist.items|length }} позиц.</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover table-sm mb-0 align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Код</th>
+          <th>Наименование</th>
+          <th class="text-end">Запас</th>
+          <th class="text-end">Точка заказа</th>
+          <th class="text-end">Чистая потреб.</th>
+          <th class="text-end">Ожид. спрос</th>
+          <th class="text-end">К заказу</th>
+          <th>Заказать до</th>
+          <th>План</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in watchlist.items %}
+        <tr>
+          <td><code>{{ item.nomenclature.code }}</code></td>
+          <td>{{ item.nomenclature.name }}</td>
+          <td class="text-end">{{ item.S_i|smart_qty:item.nomenclature.unit }}</td>
+          <td class="text-end">{{ item.ROP_i|smart_qty:item.nomenclature.unit }}</td>
+          <td class="text-end">{{ item.N_i|smart_qty:item.nomenclature.unit }}</td>
+          <td class="text-end">
+            {% if item.expected_demand is not None %}{{ item.expected_demand|smart_qty:item.nomenclature.unit }}
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
+          <td class="text-end fw-bold text-danger">{{ item.qty_to_order|smart_qty:item.nomenclature.unit }}</td>
+          <td>
+            {% if item.order_date %}
+              <span class="badge bg-danger-subtle text-danger-emphasis">{{ item.order_date|date:"d.m.Y" }}</span>
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
+          <td>
+            <a href="{% url 'planning:detail' item.plan.pk %}" class="text-decoration-none">
+              №{{ item.plan.pk }}
+            </a>
+          </td>
+          <td class="text-end">
+            <button class="btn btn-outline-primary btn-sm py-0"
+                    onclick="forecastFor('{{ item.nomenclature.pk }}', '{{ item.nomenclature.code }} — {{ item.nomenclature.name|escapejs }}')">
+              <i class="bi bi-graph-up"></i> Прогноз
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
 
 <div id="statusBlock" class="d-none alert alert-info d-flex align-items-center gap-2 mb-3">
   <div class="spinner-border spinner-border-sm"></div>
@@ -122,6 +189,16 @@ let lastData = null;
 function getCookie(name) {
   const m = document.cookie.match('(^|;)\\s*' + name + '\\s*=\\s*([^;]+)');
   return m ? m.pop() : '';
+}
+
+function forecastFor(nomId, label) {
+  // Выбрать позицию из списка «требуют заказа» и сразу построить прогноз.
+  if (!$('#nomSelect').find(`option[value="${nomId}"]`).length) {
+    $('#nomSelect').append(new Option(label, nomId, true, true));
+  }
+  $('#nomSelect').val(nomId).trigger('change');
+  startForecast();
+  document.getElementById('resultBlock').scrollIntoView({behavior: 'smooth'});
 }
 
 function startForecast() {

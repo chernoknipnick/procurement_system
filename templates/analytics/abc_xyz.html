@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% load procurement_tags %}
+{% block title %}ABC/XYZ-анализ{% endblock %}
+{% block page_title %}ABC/XYZ-анализ номенклатуры{% endblock %}
+
+{% block content %}
+
+<div class="row g-3 mb-3">
+  <!-- Матрица 3x3 -->
+  <div class="col-lg-5">
+    <div class="card shadow-sm h-100">
+      <div class="card-header"><strong>Совмещённая матрица</strong>
+        <span class="text-muted small ms-1">(кол-во позиций)</span></div>
+      <div class="card-body">
+        <table class="table table-bordered text-center mb-2 align-middle">
+          <thead>
+            <tr class="table-light">
+              <th></th>
+              <th>X<br><span class="fw-normal small text-muted">стабильн.</span></th>
+              <th>Y<br><span class="fw-normal small text-muted">колебл.</span></th>
+              <th>Z<br><span class="fw-normal small text-muted">нерегул.</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in "ABC" %}
+            <tr>
+              <th class="table-light align-middle">{{ a }}</th>
+              {% for x in "XYZ" %}
+              {% with key=a|add:x %}
+              <td class="position-relative {% if a == 'A' %}bg-danger-subtle{% elif a == 'B' %}bg-warning-subtle{% else %}bg-success-subtle{% endif %}"
+                  title="{{ strategy|get_item:key }}">
+                <span class="fs-5 fw-bold">{{ matrix|get_item:key }}</span>
+                <div class="small text-muted">{{ key }}</div>
+              </td>
+              {% endwith %}
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <div class="small text-muted">
+          <strong>A</strong> — до 80% стоимости · <strong>B</strong> — до 95% · <strong>C</strong> — остальное.<br>
+          <strong>X</strong> CV≤10% · <strong>Y</strong> ≤25% · <strong>Z</strong> &gt;25% (вариативность спроса).<br>
+          Наведите на ячейку — стратегия закупок.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Парето -->
+  <div class="col-lg-7">
+    <div class="card shadow-sm h-100">
+      <div class="card-header"><strong>Диаграмма Парето (ABC по стоимости)</strong></div>
+      <div class="card-body">
+        <canvas id="paretoChart" height="120"></canvas>
+        <div class="text-muted small mt-2">Суммарная стоимость закупок: <strong>{{ total_value|spaced }} ₽</strong></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Таблица позиций -->
+<div class="card shadow-sm">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <strong>Позиции по классам</strong>
+    <span class="text-muted small">{{ rows|length }} позиций · отсортировано по стоимости</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0 align-middle">
+      <thead class="table-dark">
+        <tr>
+          <th>Код</th><th>Наименование</th>
+          <th class="text-end">Потребление</th>
+          <th class="text-end">Ср. цена, ₽</th>
+          <th class="text-end">Стоимость, ₽</th>
+          <th class="text-end">Доля</th>
+          <th class="text-end">Накопл.</th>
+          <th class="text-end">CV</th>
+          <th class="text-center">Класс</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td><code>{{ r.nomenclature.code }}</code></td>
+          <td>{{ r.nomenclature.name|truncatechars:32 }}</td>
+          <td class="text-end">{{ r.consumption|smart_qty:r.nomenclature.unit }}</td>
+          <td class="text-end">{{ r.avg_price|spaced }}</td>
+          <td class="text-end fw-semibold">{{ r.value|spaced }}</td>
+          <td class="text-end">{{ r.value_share|floatformat:3 }}</td>
+          <td class="text-end text-muted">{{ r.cum_share|floatformat:2 }}</td>
+          <td class="text-end">{% if r.cv is not None %}{{ r.cv|floatformat:2 }}{% else %}<span class="text-muted">н/д</span>{% endif %}</td>
+          <td class="text-center">
+            <span class="badge {% if r.abc == 'A' %}bg-danger{% elif r.abc == 'B' %}bg-warning text-dark{% else %}bg-success{% endif %}">{{ r.group }}</span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const labels = {{ pareto_labels|safe }};
+const values = {{ pareto_values|safe }};
+const cum = {{ pareto_cum|safe }};
+new Chart(document.getElementById('paretoChart'), {
+  data: {
+    labels: labels,
+    datasets: [
+      { type: 'bar', label: 'Стоимость, ₽', data: values, yAxisID: 'y',
+        backgroundColor: 'rgba(13,110,253,.6)' },
+      { type: 'line', label: 'Накопл. доля, %', data: cum, yAxisID: 'y1',
+        borderColor: '#dc3545', borderWidth: 2, pointRadius: 0, tension: .2 }
+    ]
+  },
+  options: {
+    responsive: true,
+    interaction: { mode: 'index', intersect: false },
+    plugins: { legend: { position: 'top' } },
+    scales: {
+      y: { type: 'linear', position: 'left', title: { display: true, text: 'Стоимость, ₽' } },
+      y1: { type: 'linear', position: 'right', min: 0, max: 100, grid: { drawOnChartArea: false },
+            title: { display: true, text: '%' } },
+      x: { ticks: { maxRotation: 90, minRotation: 45, font: { size: 9 } } }
+    }
+  }
+});
+</script>
+{% endblock %}

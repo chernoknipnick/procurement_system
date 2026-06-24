@@ -18,8 +18,9 @@ from celery import shared_task
 from django.db import transaction
 
 from .models import PurchasePlan, PurchasePlanItem
+from .optimization import solve_procurement_lp, ItemDemand, SupplierOption
 from apps.nomenclature.models import Nomenclature
-from apps.suppliers.models import SupplierNomenclature
+from apps.suppliers.models import SupplierNomenclature, Supplier
 
 logger = logging.getLogger(__name__)
 
@@ -61,19 +62,53 @@ def _sigma_from_history(nomenclature_id: int) -> Decimal:
     return Decimal(str(max(sigma, 0)))
 
 
+def _candidate_suppliers(nom_id: int):
+    """
+    Активные (незаблокированные) поставщики материала с ценой и мощностью.
+    Возвращает (список SupplierOption, словарь {supplier_id: name}).
+    """
+    qs = (
+        SupplierNomenclature.objects
+        .filter(nomenclature_id=nom_id, supplier__status=Supplier.STATUS_ACTIVE)
+        .select_related('supplier')
+    )
+    options, names = [], {}
+    for sn in qs:
+        options.append(SupplierOption(
+            supplier_id=sn.supplier_id,
+            price=float(sn.price),
+            max_qty=float(sn.max_qty) if sn.max_qty is not None else None,
+        ))
+        names[sn.supplier_id] = sn.supplier.name
+    return options, names
+
+
 @shared_task(bind=True, name='planning.run_mrp')
-def run_mrp(self, plan_id: int, production_program: dict):
+def run_mrp(self, plan_id: int, production_program: dict, budget=None):
     """
+    Двухуровневый расчёт плана закупок.
+
+    Уровень 1 (MRP): по каждой позиции вычисляется чистая потребность N_i,
+    страховой запас SS_i и точка заказа ROP_i.
+    Уровень 2 (оптимизация): объём закупки оптимально распределяется между
+    поставщиками решением задачи линейного программирования (минимизация
+    совокупных затрат при ограничениях покрытия, бюджета и мощности, см.
+    apps/planning/optimization.py).
+
     production_program: {nomenclature_id: {'D_i': float, 'S_i': float, 'O_i': float}}
-    Формирует строки PurchasePlanItem и черновики заявок на закупку.
+    budget: float | None — общий бюджет закупки B (ограничение 4.11).
     """
-    logger.info('MRP start: plan_id=%s, positions=%d', plan_id, len(production_program))
+    logger.info('MRP start: plan_id=%s, positions=%d, budget=%s',
+                plan_id, len(production_program), budget)
 
     try:
         plan = PurchasePlan.objects.get(pk=plan_id)
     except PurchasePlan.DoesNotExist:
         logger.error('Plan %s not found', plan_id)
         return {'error': f'Plan {plan_id} not found'}
+
+    if budget is None and plan.budget is not None:
+        budget = float(plan.budget)
 
     plan.celery_task_id = self.request.id
     plan.save(update_fields=['celery_task_id'])
@@ -84,6 +119,10 @@ def run_mrp(self, plan_id: int, production_program: dict):
     with transaction.atomic():
         # Очищаем предыдущий расчёт
         plan.items.all().delete()
+
+        item_by_nom = {}          # nom_id -> PurchasePlanItem
+        lp_items = []             # вход для ЛП (уровень 2)
+        name_by_supplier = {}     # supplier_id -> name
 
         for nom_id_str, values in production_program.items():
             nom_id = int(nom_id_str)
@@ -117,7 +156,7 @@ def run_mrp(self, plan_id: int, production_program: dict):
             need_date = plan.period_start
             order_date = need_date - timedelta(days=int(L_i)) if qty_to_order > 0 else None
 
-            PurchasePlanItem.objects.create(
+            item = PurchasePlanItem.objects.create(
                 plan=plan,
                 nomenclature_id=nom_id,
                 D_i=D_i,
@@ -130,17 +169,58 @@ def run_mrp(self, plan_id: int, production_program: dict):
                 order_date=order_date,
                 recommended_supplier=best_sn.supplier if best_sn else None,
             )
+            item_by_nom[nom_id] = item
             items_created += 1
-            if qty_to_order > 0:
+
+            # Готовим вход уровня 2: покрываем дефицит d_i (с учётом страхового запаса)
+            if d_i > 0:
                 items_with_need += 1
+                options, names = _candidate_suppliers(nom_id)
+                name_by_supplier.update(names)
+                if options:
+                    lp_items.append(ItemDemand(
+                        nomenclature_id=nom_id,
+                        net_requirement=float(d_i + SS_i),
+                        suppliers=options,
+                    ))
+
+        # --- Уровень 2: оптимальное распределение объёмов (ЛП) ----------------
+        lp = solve_procurement_lp(lp_items, budget=budget) if lp_items else None
+        if lp:
+            plan.total_cost = Decimal(str(lp['total_cost'])) if lp['success'] else None
+            plan.lp_status = lp['status'][:64]
+            for nom_id, alloc in lp['allocations'].items():
+                item = item_by_nom.get(nom_id)
+                if not item:
+                    continue
+                for a in alloc:
+                    a['supplier_name'] = name_by_supplier.get(a['supplier_id'], '')
+                item.supplier_allocation = alloc
+                # рекомендуемый поставщик = доминирующий по объёму в решении ЛП
+                top_sid = alloc[0]['supplier_id']
+                item.recommended_supplier_id = top_sid
+                item.save(update_fields=['supplier_allocation', 'recommended_supplier'])
+            for nom_id, short in lp['shortages'].items():
+                item = item_by_nom.get(nom_id)
+                if item:
+                    item.shortage = Decimal(str(short))
+                    item.save(update_fields=['shortage'])
 
         plan.status = PurchasePlan.STATUS_CALCULATED
-        plan.save(update_fields=['status'])
+        plan.save(update_fields=['status', 'total_cost', 'lp_status'])
 
-    logger.info('MRP done: plan_id=%s, items=%d, need=%d',
-                plan_id, items_created, items_with_need)
-    return {
+    result = {
         'plan_id': plan_id,
         'items_calculated': items_created,
         'items_with_need': items_with_need,
     }
+    if lp:
+        result.update({
+            'lp_status': lp['status'],
+            'total_cost': lp['total_cost'],
+            'shortages': len(lp['shortages']),
+        })
+    logger.info('MRP done: plan_id=%s, items=%d, need=%d, lp=%s, cost=%s',
+                plan_id, items_created, items_with_need,
+                lp['status'] if lp else 'n/a', lp['total_cost'] if lp else 'n/a')
+    return result

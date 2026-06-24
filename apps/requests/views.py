@@ -172,3 +172,8 @@ def _change_status(req: PurchaseRequest, new_status: str, user, comment: str = '
         new_status=new_status,
         comment=comment,
     )
+    # Выгрузка в 1С при утверждении — после успешного коммита транзакции.
+    if new_status == PurchaseRequest.STATUS_APPROVED:
+        from django.db import transaction
+        from apps.integration.tasks import enqueue_request_to_1c
+        transaction.on_commit(lambda: enqueue_request_to_1c.delay(req.pk))
