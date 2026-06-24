@@ -21,6 +21,9 @@ class Nomenclature(models.Model):
     storage_days = models.PositiveIntegerField('Срок хранения (дней)', default=365)
     description = models.TextField('Описание / характеристики', blank=True)
     is_active = models.BooleanField('Активна', default=True)
+    external_1c_ref = models.CharField('Код в 1С (GUID)', max_length=128,
+                                       blank=True, db_index=True)
+    synced_at = models.DateTimeField('Синхронизировано с 1С', null=True, blank=True)
     created_at = models.DateTimeField('Создана', auto_now_add=True)
     updated_at = models.DateTimeField('Обновлена', auto_now=True)
 

@@ -22,7 +22,15 @@ class PurchasePlan(models.Model):
         related_name='purchase_plans', verbose_name='Создал'
     )
     created_at = models.DateTimeField('Создан', auto_now_add=True)
+    external_1c_ref = models.CharField('Код в 1С (GUID)', max_length=128, blank=True)
     celery_task_id = models.CharField('ID задачи Celery', max_length=255, blank=True)
+
+    # Параметры и результаты оптимизации (ЛП, раздел 4.1.2)
+    budget = models.DecimalField('Бюджет закупки B (руб.)', max_digits=16, decimal_places=2,
+                                  null=True, blank=True)
+    total_cost = models.DecimalField('Совокупные затраты по ЛП (руб.)', max_digits=16,
+                                      decimal_places=2, null=True, blank=True)
+    lp_status = models.CharField('Статус решения ЛП', max_length=64, blank=True)
 
     class Meta:
         verbose_name = 'План закупок'
@@ -60,11 +68,19 @@ class PurchasePlanItem(models.Model):
                                         default=0)
     order_date = models.DateField('Дата размещения заказа', null=True, blank=True)
 
-    # Рекомендуемый поставщик (по max F_j)
+    # Рекомендуемый поставщик (доминирующий по объёму в решении ЛП; при отсутствии
+    # решения — лучший по F_j)
     recommended_supplier = models.ForeignKey(
         Supplier, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='recommended_items', verbose_name='Рекомендуемый поставщик'
     )
+
+    # Оптимальное распределение объёма между поставщиками (результат ЛП, раздел 4.1.2):
+    # [{'supplier_id', 'supplier_name', 'qty', 'price', 'line_cost'}, ...]
+    supplier_allocation = models.JSONField('Распределение объёма по поставщикам (ЛП)',
+                                           default=list, blank=True)
+    shortage = models.DecimalField('Допущенный дефицит (ед.)', max_digits=14, decimal_places=4,
+                                    default=0)
 
     class Meta:
         verbose_name = 'Позиция плана закупок'

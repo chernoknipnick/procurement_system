@@ -34,3 +34,8 @@ docker-compose.override.yml
 # Coverage
 .coverage
 htmlcov/
+
+# Celery runtime
+celerybeat-schedule
+celerybeat-schedule.*
+celerybeat.pid

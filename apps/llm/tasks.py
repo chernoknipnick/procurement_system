@@ -3,15 +3,40 @@
 """
 import json
 import logging
+import time
 from pathlib import Path
 
 import httpx
 from celery import shared_task
 from django.conf import settings
+from django.core.cache import cache
 
 from .models import GeneratedDocument
 
 logger = logging.getLogger(__name__)
+
+# Ollama на этом стенде — один CPU-инстанс с одной загруженной моделью: запросы
+# друг к другу выполняются по факту последовательно, а не параллельно. Если
+# Celery запускает несколько generate_tz одновременно (например, ТЗ по всему
+# плану сразу), второй запрос реально ждёт первый внутри Ollama, и совместное
+# время легко превышает любой разумный httpx-таймаут. Поэтому здесь —
+# распределённая блокировка через Redis: генерации выстраиваются в очередь.
+_OLLAMA_LOCK_KEY = 'llm:ollama_generation_lock'
+_OLLAMA_LOCK_TTL = 660  # чуть больше httpx-таймаута ниже, чтобы не протухала раньше времени
+_OLLAMA_LOCK_WAIT = 1800  # макс. время ожидания своей очереди (30 мин)
+
+
+def _acquire_ollama_lock() -> bool:
+    deadline = time.time() + _OLLAMA_LOCK_WAIT
+    while time.time() < deadline:
+        if cache.add(_OLLAMA_LOCK_KEY, '1', _OLLAMA_LOCK_TTL):
+            return True
+        time.sleep(3)
+    return False
+
+
+def _release_ollama_lock():
+    cache.delete(_OLLAMA_LOCK_KEY)
 
 PROMPT_TEMPLATE = """Ты — эксперт по закупкам промышленного предприятия. Составь профессиональное техническое задание на закупку МТР/ПКИ.
 
@@ -81,7 +106,9 @@ def _generate_via_ollama(prompt: str) -> str:
             'top_p': 0.9,
         },
     }
-    with httpx.Client(timeout=240.0) as client:
+    # Генерация ~2000 токенов на CPU (без GPU) занимает до ~4-5 минут на запрос;
+    # при параллельных задачах (несколько позиций плана одновременно) — дольше.
+    with httpx.Client(timeout=600.0) as client:
         response = client.post(url, json=payload)
         response.raise_for_status()
         return response.json().get('response', '').strip()
@@ -209,7 +236,13 @@ def generate_tz(self, document_id: int):
     try:
         prompt = _build_prompt(doc)
         doc.prompt_text = prompt
-        generated_text  = _generate_via_ollama(prompt)
+
+        if not _acquire_ollama_lock():
+            raise TimeoutError('Не удалось дождаться очереди генерации (Ollama занята >30 мин)')
+        try:
+            generated_text = _generate_via_ollama(prompt)
+        finally:
+            _release_ollama_lock()
 
         doc.generated_text = generated_text
         doc.docx_filename  = _save_docx(doc)

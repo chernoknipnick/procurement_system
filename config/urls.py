@@ -2,11 +2,10 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
-from django.views.generic import RedirectView
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('', RedirectView.as_view(url='/planning/', permanent=False), name='home'),
+    path('', include('apps.analytics.urls', namespace='analytics')),
     path('users/', include('apps.users.urls', namespace='users')),
     path('nomenclature/', include('apps.nomenclature.urls', namespace='nomenclature')),
     path('planning/', include('apps.planning.urls', namespace='planning')),

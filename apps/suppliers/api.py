@@ -111,6 +111,8 @@ class SupplierViewSet(viewsets.ModelViewSet):
                     },
                     status=status.HTTP_200_OK
                 )
+            elif result['status'] == 'exists':
+                return Response(result, status=status.HTTP_200_OK)
             else:
                 return Response(
                     result,

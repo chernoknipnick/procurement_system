@@ -15,9 +15,10 @@ django-celery-results==2.5.1
 httpx==0.25.2
 requests==2.31.0
 
-# ML / Forecasting
+# ML / Forecasting / Optimization
 statsmodels==0.14.1
 scikit-learn==1.3.2
+scipy==1.11.4
 pandas==2.1.4
 numpy==1.26.2
 

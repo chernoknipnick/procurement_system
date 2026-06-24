@@ -15,6 +15,9 @@ class ForecastResult(models.Model):
     ci_upper_json = models.JSONField('Верхняя граница ДИ', default=list)
 
     mape = models.DecimalField('MAPE (%)', max_digits=6, decimal_places=2, null=True, blank=True)
+    # Какая модель фактически применена — деградация при нехватке истории видна явно,
+    # а не только в логах (см. apps.forecasting.tasks._fit_and_forecast).
+    model_used = models.CharField('Использованная модель', max_length=30, blank=True)
     calculated_at = models.DateTimeField('Рассчитан', auto_now=True)
     celery_task_id = models.CharField('ID задачи Celery', max_length=255, blank=True)
 

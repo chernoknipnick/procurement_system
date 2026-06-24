@@ -22,14 +22,17 @@ class PurchaseRequest(models.Model):
                               related_name='requests', verbose_name='План закупок')
     status = models.CharField('Статус', max_length=20, choices=STATUS_CHOICES,
                                default=STATUS_DRAFT)
+    # null=True: заявки, созданные в 1С и принятые в Django, не имеют пользователя Django.
     initiator = models.ForeignKey(
-        'users.User', on_delete=models.PROTECT,
+        'users.User', on_delete=models.PROTECT, null=True, blank=True,
         related_name='initiated_requests', verbose_name='Инициатор'
     )
     approver = models.ForeignKey(
         'users.User', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='approved_requests', verbose_name='Утвердил'
     )
+    external_1c_ref = models.CharField('Код в 1С (GUID)', max_length=128, blank=True)
+    external_1c_number = models.CharField('Номер документа в 1С', max_length=50, blank=True)
     reject_reason = models.TextField('Причина отклонения', blank=True)
     created_at = models.DateTimeField('Создана', auto_now_add=True)
     updated_at = models.DateTimeField('Обновлена', auto_now=True)

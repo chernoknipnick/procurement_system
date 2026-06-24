@@ -28,7 +28,12 @@ class SupplierParserService:
         existing = Supplier.objects.filter(inn=inn).first()
         if existing:
             logger.info(f"Поставщик с ИНН {inn} уже существует (ID: {existing.id})")
-            return {'status': 'exists', 'supplier_id': existing.id}
+            return {
+                'status': 'exists',
+                'supplier_id': existing.id,
+                'supplier_name': existing.name,
+                'message': f'Поставщик с ИНН {inn} уже числится в базе: "{existing.name}"',
+            }
 
         # Собрать данные из источников
         data = self._collect_data(inn=inn)

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
+{% load procurement_tags %}
 {% block title %}Поставщики{% endblock %}
 {% block extra_css %}
 <style>
@@ -12,17 +13,18 @@
 .result-box.show { display: block; }
 .result-success { background: #d4edda; color: #155724; }
 .result-error { background: #f8d7da; color: #721c24; }
+.result-info { background: #fff3cd; color: #856404; }
 </style>
 {% endblock %}
+{% block page_title %}Поставщики{% endblock %}
 {% block content %}
-<div class="container-fluid">
-<div class="row mb-4">
+<div class="container-fluid px-0">
+<div class="row mb-3">
 <div class="col-md-6">
-<h1><i class="bi bi-building me-2"></i>Поставщики</h1>
-<p class="text-muted">Управление и анализ поставщиков</p>
+<p class="text-muted mb-0">Управление и анализ поставщиков</p>
 </div>
 <div class="col-md-6 text-end">
-<button class="btn btn-primary btn-lg" onclick="openParserModal()">
+<button class="btn btn-primary" onclick="openParserModal()">
 <i class="bi bi-plus-circle me-2"></i>Добавить поставщика
 </button>
 </div>
@@ -50,7 +52,7 @@
 {% if supplier.employee_count or supplier.annual_revenue %}
 <div class="row text-center my-2 small">
 {% if supplier.employee_count %}<div class="col-6"><div class="text-muted">Сотр</div><strong>{{ supplier.employee_count }}</strong></div>{% endif %}
-{% if supplier.annual_revenue %}<div class="col-6"><div class="text-muted">Выручка</div><strong>{{ supplier.annual_revenue|floatformat:0 }}</strong></div>{% endif %}
+{% if supplier.annual_revenue %}<div class="col-6"><div class="text-muted">Выручка</div><strong>{{ supplier.annual_revenue|spaced }}</strong></div>{% endif %}
 </div>
 {% endif %}
 <div class="my-2">
@@ -128,8 +130,10 @@ body: JSON.stringify({ inn: inn })
 .then(r => r.json())
 .then(data => {
 if (data.status === 'success') {
-showResult('success', 'Добавлено: ' + data.supplier_name);
+showResult('success', 'Добавлено: ' + data.supplier.name);
 setTimeout(() => location.reload(), 1000);
+} else if (data.status === 'exists') {
+showResult('info', data.message);
 } else if (data.detail) {
 showResult('error', 'Требуется авторизация');
 } else {

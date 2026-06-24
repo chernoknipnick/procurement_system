@@ -1,5 +1,7 @@
 {% extends "base.html" %}
+{% load procurement_tags %}
 {% block title %}{{ supplier.name }}{% endblock %}
+{% block page_title %}Карточка поставщика{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -14,9 +16,14 @@
             {% endif %}
         </h5>
     </div>
-    <a href="{% url 'suppliers:refresh' supplier.pk %}" class="btn btn-outline-info btn-sm">
-        <i class="bi bi-arrow-clockwise me-1"></i>Обновить из checko.ru
-    </a>
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-secondary">
+            <i class="bi bi-clock-history me-1"></i>Прошлых заказов: {{ past_orders_count }}
+        </span>
+        <a href="{% url 'suppliers:refresh' supplier.pk %}" class="btn btn-outline-info btn-sm">
+            <i class="bi bi-arrow-clockwise me-1"></i>Обновить из checko.ru
+        </a>
+    </div>
 </div>
 
 <div class="row g-3 mb-3">
@@ -26,7 +33,7 @@
             <div class="card-body">
                 <div class="text-muted small">Скоринговый рейтинг Q_j</div>
                 <div class="display-5 fw-bold text-primary">
-                    {% if score %}{{ score.q_score }}{% else %}—{% endif %}
+                    {% if score %}{{ score.q_score|floatformat:4 }}{% else %}—{% endif %}
                 </div>
             </div>
         </div>
@@ -36,7 +43,7 @@
             <div class="card-body">
                 <div class="text-muted small">Индекс риска R_j</div>
                 <div class="display-5 fw-bold {% if score and score.r_index >= 1 %}text-danger{% else %}text-warning{% endif %}">
-                    {% if score %}{{ score.r_index }}{% else %}—{% endif %}
+                    {% if score %}{{ score.r_index|floatformat:4 }}{% else %}—{% endif %}
                 </div>
             </div>
         </div>
@@ -46,7 +53,7 @@
             <div class="card-body">
                 <div class="text-muted small">Итоговая оценка F_j</div>
                 <div class="display-5 fw-bold {% if score and score.f_score > 0 %}text-success{% else %}text-danger{% endif %}">
-                    {% if score %}{{ score.f_score }}{% else %}—{% endif %}
+                    {% if score %}{{ score.f_score|floatformat:4 }}{% else %}—{% endif %}
                 </div>
             </div>
         </div>
@@ -63,7 +70,7 @@
                     <tr><td class="text-muted">ОГРН</td><td>{{ supplier.ogrn|default:"—" }}</td></tr>
                     <tr><td class="text-muted">Адрес</td><td>{{ supplier.address|default:"—" }}</td></tr>
                     <tr><td class="text-muted">Контакты</td><td>{{ supplier.contacts|default:"—" }}</td></tr>
-                    <tr><td class="text-muted">Выручка (тыс. руб.)</td><td>{{ supplier.annual_revenue }}</td></tr>
+                    <tr><td class="text-muted">Выручка (тыс. руб.)</td><td>{{ supplier.annual_revenue|spaced }}</td></tr>
                     <tr><td class="text-muted">Сотрудников</td><td>{{ supplier.employee_count }}</td></tr>
                     <tr><td class="text-muted">Возраст компании</td><td>{{ supplier.company_age_years }} лет</td></tr>
                 </table>
@@ -119,7 +126,7 @@
                 <tr>
                     <td><code>{{ sn.nomenclature.code }}</code></td>
                     <td>{{ sn.nomenclature.name }}</td>
-                    <td class="text-end">{{ sn.price }} руб.</td>
+                    <td class="text-end">{{ sn.price|spaced:2 }} руб.</td>
                     <td class="text-end">{{ sn.min_batch }} {{ sn.nomenclature.unit }}</td>
                     <td class="text-end">{{ sn.lead_time_days }} дн.</td>
                 </tr>

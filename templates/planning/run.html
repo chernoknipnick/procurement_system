@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Новый MRP-расчёт{% endblock %}
+{% block page_title %}Новый MRP-расчёт{% endblock %}
 
 {% block extra_css %}
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
@@ -26,6 +27,11 @@
         <div class="col-md-4">
           <label class="form-label fw-semibold">Конец периода</label>
           <input type="date" name="period_end" class="form-control" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Бюджет закупки B, руб.</label>
+          <input type="text" name="budget" class="form-control" placeholder="не ограничен">
+          <div class="form-text">Ограничение (4.11). Пусто — без ограничения бюджета.</div>
         </div>
       </div>
 

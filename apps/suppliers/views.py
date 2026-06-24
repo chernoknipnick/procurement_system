@@ -2,7 +2,7 @@ import httpx
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.decorators import login_required
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.contrib import messages
 from django.conf import settings
 from django.urls import reverse_lazy
@@ -37,12 +37,21 @@ class SupplierDetailView(LoginRequiredMixin, DetailView):
     context_object_name = 'supplier'
 
     def get_context_data(self, **kwargs):
+        from apps.requests.models import PurchaseRequest, PurchaseRequestItem
+
         ctx = super().get_context_data(**kwargs)
         ctx['nomenclatures'] = self.object.nomenclatures.select_related('nomenclature')
         try:
             ctx['score'] = self.object.score
         except Exception:
             ctx['score'] = None
+        ctx['past_orders_count'] = (
+            PurchaseRequestItem.objects
+            .filter(supplier=self.object)
+            .exclude(request__status__in=[PurchaseRequest.STATUS_DRAFT,
+                                           PurchaseRequest.STATUS_REJECTED])
+            .count()
+        )
         return ctx
 
 
@@ -58,6 +67,40 @@ class SupplierCreateView(LoginRequiredMixin, CreateView):
         _fetch_checko_and_score(self.object)
         messages.success(self.request, 'Поставщик добавлен. Данные из checko.ru загружены.')
         return response
+
+
+@login_required
+def compare_for_nomenclature_view(request, nomenclature_id):
+    """Сравнение поставщиков по одной позиции — почему MRP выбрал именно этого.
+
+    Показывает всех поставщиков, предлагающих позицию, с их F_j/Q/R, ценой,
+    сроком и риск-флагами, отсортированных по F_j (критерий выбора MRP).
+    Рекомендованным считается активный поставщик с максимальным F_j.
+    """
+    from apps.nomenclature.models import Nomenclature
+
+    nom = get_object_or_404(Nomenclature, pk=nomenclature_id)
+    offers = (SupplierNomenclature.objects
+              .filter(nomenclature=nom)
+              .select_related('supplier', 'supplier__score')
+              .order_by('-supplier__score__f_score'))
+
+    # Рекомендованный — первый активный (макс F_j среди не заблокированных).
+    recommended_id = None
+    for o in offers:
+        if o.supplier.status == Supplier.STATUS_ACTIVE:
+            recommended_id = o.supplier_id
+            break
+
+    prices = [float(o.price) for o in offers if o.price]
+    min_price = min(prices) if prices else None
+
+    return render(request, 'suppliers/compare.html', {
+        'nomenclature': nom,
+        'offers': offers,
+        'recommended_id': recommended_id,
+        'min_price': min_price,
+    })
 
 
 @login_required

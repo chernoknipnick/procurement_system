@@ -6,9 +6,10 @@
 <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet">
 {% endblock %}
 
+{% block page_title %}Генерация технического задания{% endblock %}
+
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h5 class="mb-0"><i class="bi bi-file-earmark-text me-2"></i>Генерация технического задания</h5>
+<div class="d-flex justify-content-end align-items-center mb-3">
   <a href="{% url 'llm:list' %}" class="btn btn-outline-secondary btn-sm">
     <i class="bi bi-clock-history me-1"></i>История
   </a>
@@ -262,22 +263,20 @@ function fillFromPlanItem() {
   const qty      = opt.dataset.qty;
   const supplier = opt.dataset.supplier;
 
-  // Устанавливаем номенклатуру в Select2
-  const nomOpt = new Option(opt.dataset.name, nomId, true, true);
-  $('#nomSelect').append(nomOpt).trigger('change');
+  // Выбираем уже существующую опцию номенклатуры (без append — иначе в select2
+  // появлялся дубль той же позиции). Если по какой-то причине её нет в списке
+  // (неактивная номенклатура) — добавляем разово.
+  if (!$('#nomSelect').find(`option[value="${nomId}"]`).length) {
+    $('#nomSelect').append(new Option(opt.dataset.name, nomId, false, false));
+  }
+  $('#nomSelect').val(nomId).trigger('change');
 
+  // Значения из плана выставляем ПОСЛЕ change (обработчик change тянет данные
+  // номенклатуры асинхронно и не перетрёт эти поля синхронно).
   document.getElementById('qtyInput').value      = qty;
   document.getElementById('unitInput').value     = unit;
   document.getElementById('supplierInput').value = supplier;
   document.getElementById('planItemId').value    = opt.value;
-
-  // Подтягиваем цену и срок
-  fetch(`/llm/api/nomenclature-info/?nomenclature_id=${nomId}`)
-    .then(r => r.json())
-    .then(data => {
-      if (data.price)     document.getElementById('priceInput').value = data.price;
-      if (data.lead_time) document.getElementById('leadInput').value  = data.lead_time;
-    });
 }
 </script>
 {% endblock %}
